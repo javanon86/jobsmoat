@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import NavLinks from "@/components/NavLinks";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,16 +19,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="logo" aria-label="JobsMoat home">
               <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
                 <path d="M7 24V12l3-2.5 3 2.5v12M19 24V12l3-2.5 3 2.5v12M13 17h6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
-                <path d="M3 27c2.2 0 2.2-1.5 4.4-1.5S9.6 27 11.8 27s2.2-1.5 4.4-1.5 2.2 1.5 4.4 1.5 2.2-1.5 4.4-1.5S27.2 27 29 27" fill="none" stroke="#3fd0c9" strokeWidth="2" strokeLinecap="round" />
+                <path d="M3 27c2.2 0 2.2-1.5 4.4-1.5S9.6 27 11.8 27s2.2-1.5 4.4-1.5 2.2 1.5 4.4 1.5 2.2-1.5 4.4-1.5S27.2 27 29 27" fill="none" stroke="#0e8c84" strokeWidth="2" strokeLinecap="round" />
               </svg>
               <span>
                 Jobs<span className="logo-accent">Moat</span>
               </span>
             </Link>
-            <nav className="site-nav" aria-label="Main">
-              <Link href="/">Find Jobs</Link>
-              <Link href="/moat-score">How the Moat Score works</Link>
-            </nav>
+            <NavLinks />
           </div>
         </header>
         <main className="site-main">{children}</main>

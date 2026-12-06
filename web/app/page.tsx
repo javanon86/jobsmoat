@@ -34,21 +34,25 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const base = params as Record<string, string | undefined>;
   const totalPages = Math.max(1, Math.ceil(result.total / result.pageSize));
   const moat = minMoat(params);
+  // The landing view has no search or filters yet: show the welcome column
+  const isLanding = Object.keys(params).length === 0;
+
+  const countLine = (
+    <>
+      <strong>{result.total.toLocaleString("en-US")}</strong> {result.total === 1 ? "job" : "jobs"}
+      {params.q ? ` for “${params.q}”` : ""}
+      {params.l ? ` in ${params.l}` : ""}
+      {moat > 0 ? ` · Moat Score ${moat}+` : ""}
+    </>
+  );
 
   return (
     <>
+      <div className="hero-shape" aria-hidden="true" />
+
       <section className="search-hero">
-        <div className="search-intro">
-          <h1 className="search-headline">AI is changing work. We help you transform.</h1>
-          <p className="search-tagline">
-            Find jobs where AI makes you more valuable, not replaceable. Every job comes with a Moat Score.
-          </p>
-        </div>
         <div className="search-panel">
           <SearchForm params={params} />
-          <Suspense fallback={null}>
-            <FilterBar />
-          </Suspense>
         </div>
       </section>
 
@@ -56,17 +60,49 @@ export default async function SearchPage({ searchParams }: PageProps) {
         <p className="sample-notice">Preview mode: showing sample jobs. Connect the Supabase database to show live listings.</p>
       )}
 
-      <div className="results-head">
-        <p className="results-count">
-          <strong>{result.total.toLocaleString("en-US")}</strong> {result.total === 1 ? "job" : "jobs"}
-          {params.q ? ` for “${params.q}”` : ""}
-          {params.l ? ` in ${params.l}` : ""}
-          {moat > 0 ? ` · Moat Score ${moat}+` : ""}
-        </p>
-      </div>
-
       <div className={`results${explicit && selected ? " has-selection" : ""}`}>
         <div className="results-list">
+          {isLanding ? (
+            <section className="welcome">
+              <h1 className="welcome-title">AI is changing work. We help you transform.</h1>
+              <p className="welcome-tagline">
+                Find jobs where AI makes you more valuable, not replaceable. Every job comes with a Moat Score.
+              </p>
+              <div className="quick-chips">
+                <Link className="quick-chip" href={withParams({}, { moat: "75" })}>
+                  <span aria-hidden="true">★</span> Strong moat only
+                </Link>
+                <Link className="quick-chip" href={withParams({}, { sort: "moat" })}>
+                  <span aria-hidden="true">↓</span> Highest Moat Score
+                </Link>
+              </div>
+
+              <div className="promo-card">
+                <div className="promo-head">
+                  <h2>Your human edge matters more than ever</h2>
+                  <p>See which jobs AI makes more valuable, and how the Moat Score is built.</p>
+                </div>
+                <div className="promo-body">
+                  <Link className="button button-primary" href={withParams({}, { moat: "75", sort: "moat" })}>
+                    Browse strong-moat jobs
+                  </Link>
+                  <Link className="button button-secondary" href="/moat-score">
+                    How the Moat Score works
+                  </Link>
+                </div>
+              </div>
+
+              <h2 className="list-title">Latest jobs</h2>
+            </section>
+          ) : (
+            <h1 className="results-title">{countLine}</h1>
+          )}
+
+          <Suspense fallback={null}>
+            <FilterBar />
+          </Suspense>
+          {isLanding && <p className="results-count">{countLine}</p>}
+
           {result.jobs.length === 0 ? (
             <div className="empty-state">
               <h2>No jobs match yet</h2>
