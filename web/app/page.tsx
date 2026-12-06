@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import FilterBar from "@/components/FilterBar";
+import CheckJobForm from "@/components/CheckJobForm";
 import JobCard from "@/components/JobCard";
 import JobDetail from "@/components/JobDetail";
 import SearchForm from "@/components/SearchForm";
 import { getJob, minMoat, searchJobs, type SearchParams } from "@/lib/jobs";
 import { withParams } from "@/lib/format";
+import { visitorLocation } from "@/lib/location";
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -36,6 +38,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const moat = minMoat(params);
   // The landing view has no search or filters yet: show the welcome column
   const isLanding = Object.keys(params).length === 0;
+  const here = isLanding ? await visitorLocation() : "";
 
   const countLine = (
     <>
@@ -77,18 +80,17 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 </Link>
               </div>
 
+              <Link className="button button-primary moves-cta" href="/my-moves">
+                What&apos;s your job today? <span aria-hidden="true">→</span>
+              </Link>
+
               <div className="promo-card">
                 <div className="promo-head">
-                  <h2>Your human edge matters more than ever</h2>
-                  <p>See which jobs AI makes more valuable, and how the Moat Score is built.</p>
+                  <h2>What&apos;s your job today?</h2>
+                  <p>See its Moat Score and the strongest moves near you. No sign-up needed.</p>
                 </div>
                 <div className="promo-body">
-                  <Link className="button button-primary" href={withParams({}, { moat: "75", sort: "moat" })}>
-                    Browse strong-moat jobs
-                  </Link>
-                  <Link className="button button-secondary" href="/moat-score">
-                    How the Moat Score works
-                  </Link>
+                  <CheckJobForm location={here} />
                 </div>
               </div>
 

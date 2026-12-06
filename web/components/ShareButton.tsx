@@ -2,22 +2,32 @@
 
 import { useState } from "react";
 
-export default function ShareButton({ path, title }: { path: string; title: string }) {
+type Props = { path: string; title: string; text?: string; label?: string };
+
+export default function ShareButton({ path, title, text, label }: Props) {
   const [copied, setCopied] = useState(false);
 
   async function share() {
     const url = new URL(path, window.location.origin).toString();
     try {
       if (navigator.share) {
-        await navigator.share({ title, url });
+        await navigator.share({ title, text, url });
         return;
       }
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text ? `${text} ${url}` : url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       /* share sheet dismissed */
     }
+  }
+
+  if (label) {
+    return (
+      <button type="button" className="button button-secondary" onClick={share}>
+        {copied ? "Link copied" : label}
+      </button>
+    );
   }
 
   return (

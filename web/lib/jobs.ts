@@ -52,7 +52,7 @@ const COLUMNS =
 
 let client: SupabaseClient | null | undefined;
 
-function supabase(): SupabaseClient | null {
+export function supabase(): SupabaseClient | null {
   if (client !== undefined) return client;
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY;
@@ -65,7 +65,7 @@ export function minMoat(params: SearchParams): number {
   return Number.isFinite(n) && params.moat !== undefined && params.moat !== "" ? n : DEFAULT_MIN_MOAT;
 }
 
-function parseWhere(l?: string): { city?: string; state?: string; text?: string } {
+export function parseWhere(l?: string): { city?: string; state?: string; text?: string } {
   const value = (l || "").trim();
   if (!value) return {};
   if (/^[a-z]{2}$/i.test(value)) return { state: value.toUpperCase() };
@@ -155,4 +155,71 @@ export async function getJob(id: number): Promise<Job | null> {
   const { data, error } = await db.from("jobs").select(COLUMNS).eq("id", id).eq("is_active", true).maybeSingle();
   if (error) throw new Error(`Job lookup failed: ${error.message}`);
   return (data as unknown as Job) || null;
+}
+
+// ---------------------------------------------------------------------------- career moves
+
+export type MovesResult = { related: Job[]; others: Job[]; widened: boolean; statewide: boolean };
+
+const MOVE_LIMIT = 6;
+
+function sampleMoves(families: string[], l: string | undefined, min: number): { related: Job[]; others: Job[] } {
+  const where = parseWhere(l);
+  const pool = (sampleJobs as Job[])
+    .filter((j) => (j.moat_score ?? 0) >= min)
+    .filter((j) => !where.state || j.state === where.state)
+    .filter((j) => !where.city || (j.city || "").toLowerCase().includes(where.city.toLowerCase()))
+    .filter((j) => !where.text || (j.location_text || "").toLowerCase().includes(where.text.toLowerCase()))
+    .sort((a, b) => (b.moat_score ?? 0) - (a.moat_score ?? 0));
+  const related = pool.filter((j) => j.moat_family && families.includes(j.moat_family)).slice(0, MOVE_LIMIT);
+  const others = pool.filter((j) => !related.includes(j)).slice(0, MOVE_LIMIT);
+  return { related, others };
+}
+
+async function supabaseMoves(db: SupabaseClient, families: string[], l: string | undefined, min: number) {
+  const where = parseWhere(l);
+  const base = () => {
+    let q = db.from("jobs").select(COLUMNS).eq("is_active", true).gte("moat_score", min);
+    if (where.state) q = q.eq("state", where.state);
+    if (where.city) q = q.ilike("city", `%${where.city}%`);
+    if (where.text) q = q.ilike("location_text", `%${where.text}%`);
+    return q;
+  };
+  const order = { ascending: false, nullsFirst: false } as const;
+  let related: Job[] = [];
+  if (families.length) {
+    const { data, error } = await base().in("moat_family", families).order("moat_score", order)
+      .order("posted_at", order).limit(MOVE_LIMIT);
+    if (error) throw new Error(`Moves lookup failed: ${error.message}`);
+    related = (data as unknown as Job[]) || [];
+  }
+  let othersQuery = base();
+  if (families.length) othersQuery = othersQuery.not("moat_family", "in", `(${families.join(",")})`);
+  const { data, error } = await othersQuery.order("moat_score", order).order("posted_at", order).limit(MOVE_LIMIT);
+  if (error) throw new Error(`Moves lookup failed: ${error.message}`);
+  return { related, others: (data as unknown as Job[]) || [] };
+}
+
+/** High-scoring jobs in `families` (and others) near `l`. Fills thin city results from the rest of
+ *  the state, and falls back to anywhere when the area has nothing yet. */
+export async function findMoves(families: string[], l: string | undefined, min: number): Promise<MovesResult> {
+  const db = supabase();
+  const run = (where: string | undefined) => (db ? supabaseMoves(db, families, where, min) : Promise.resolve(sampleMoves(families, where, min)));
+  const local = await run(l);
+  let statewide = false;
+  const where = parseWhere(l);
+  if (where.city && where.state && local.related.length + local.others.length < 4) {
+    const state = await run(where.state);
+    const seen = new Set([...local.related, ...local.others].map((j) => j.id));
+    const more = (list: Job[]) => list.filter((j) => !seen.has(j.id));
+    const related = [...local.related, ...more(state.related)].slice(0, MOVE_LIMIT);
+    const others = [...local.others, ...more(state.others)].slice(0, MOVE_LIMIT);
+    statewide = related.length + others.length > local.related.length + local.others.length;
+    local.related = related;
+    local.others = others;
+  }
+  if (l && local.related.length + local.others.length === 0) {
+    return { ...(await run(undefined)), widened: true, statewide: false };
+  }
+  return { ...local, widened: false, statewide };
 }

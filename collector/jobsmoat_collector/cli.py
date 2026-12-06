@@ -5,6 +5,7 @@
   jobsmoat-collect run                     run every configured source
   jobsmoat-collect run --sources ats,email --dry-run --out jobs.json
   jobsmoat-collect score "Journeyman Electrician"
+  jobsmoat-collect export-rules            refresh web/data/moat-rules.json after editing the scorer
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import json
 import logging
 import sys
 from datetime import date
+from pathlib import Path
 
 from . import db
 from .config import Settings, load_boards_csv, load_search_terms
@@ -149,6 +151,18 @@ def cmd_sync_boards(args, settings: Settings) -> int:
     return 0
 
 
+RULES_PATH = Path(__file__).resolve().parents[2] / "web" / "data" / "moat-rules.json"
+
+
+def cmd_export_rules(args, settings: Settings) -> int:
+    from .moat.score import export_rules
+
+    path = Path(args.out) if args.out else RULES_PATH
+    path.write_text(json.dumps(export_rules(), indent=1) + "\n")
+    log.info("Wrote scoring rules to %s", path)
+    return 0
+
+
 def cmd_score(args, settings: Settings) -> int:
     job = score_job(finalize(Job(source="cli", source_job_id="0", title=args.title, url="-",
                                  location_text=args.location)))
@@ -172,6 +186,10 @@ def main(argv=None) -> int:
 
     sub.add_parser("init-db", help="create database tables").set_defaults(func=cmd_init_db)
     sub.add_parser("sync-boards", help="load data/boards.csv into the database").set_defaults(func=cmd_sync_boards)
+
+    export = sub.add_parser("export-rules", help="write the scoring rules the website uses")
+    export.add_argument("--out", help="output path (default: web/data/moat-rules.json)")
+    export.set_defaults(func=cmd_export_rules)
 
     score = sub.add_parser("score", help="show the Moat Score for a job title")
     score.add_argument("title")

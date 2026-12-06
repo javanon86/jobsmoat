@@ -110,3 +110,23 @@ create policy "public can read active jobs" on jobs
 drop policy if exists "public can read occupations" on occupations;
 create policy "public can read occupations" on occupations
     for select using (true);
+
+-- ---------------------------------------------------------------------------
+-- alert_signups: emails from the "Your moves" page (job title + location)
+-- The website may insert, but nobody can read these through the public API.
+-- ---------------------------------------------------------------------------
+create table if not exists alert_signups (
+    id            bigserial primary key,
+    email         text not null check (email ~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
+    job_title     text,
+    location      text,
+    current_score smallint,
+    created_at    timestamptz not null default now(),
+    unique (email, job_title, location)
+);
+
+alter table alert_signups enable row level security;
+
+drop policy if exists "anyone can sign up for alerts" on alert_signups;
+create policy "anyone can sign up for alerts" on alert_signups
+    for insert to anon with check (true);

@@ -26,7 +26,8 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+html, body { overflow-x: clip; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
 a { color: inherit; }
 h1, h2, h3 { line-height: 1.25; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -125,6 +126,20 @@ h1, h2, h3 { line-height: 1.25; }
 .results-title strong { color: var(--ink); }
 .results-count { margin: 0; color: var(--ink-2); font-size: 15px; }
 
+/* check-your-job form */
+.check-form { display: flex; flex-direction: column; gap: 12px; }
+.check-field { display: flex; flex-direction: column; gap: 5px; }
+.check-label { font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
+.check-field input {
+  font: inherit; font-size: 16px; padding: 12px 14px; border: 1.5px solid #c3cbd2; border-radius: 10px; background: #fff; color: var(--ink);
+}
+.check-field input:focus { outline: 0; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(14, 140, 132, 0.15); }
+.check-button { width: 100%; cursor: pointer; font: inherit; font-weight: 700; font-size: 16px; }
+.check-form.is-compact { flex-direction: row; align-items: flex-end; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
+.check-form.is-compact .check-field { flex: 1; }
+.check-form.is-compact .check-button { width: auto; padding: 12px 20px; }
+.moves-cta { display: none; }
+
 /* filters */
 .filters-toggle { display: none; }
 .filter-area { display: contents; }
@@ -147,7 +162,7 @@ h1, h2, h3 { line-height: 1.25; }
 }
 .job-card:hover { border-color: #b9c1c9; box-shadow: var(--shadow); }
 .job-card.is-selected { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
-.job-card-top { display: flex; align-items: center; gap: 8px; }
+.job-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .job-card-title { margin: 12px 0 6px; font-size: 20px; color: var(--ink); }
 .job-card-company, .job-card-location { margin: 0; color: var(--ink-2); font-size: 15.5px; line-height: 1.5; }
 .job-card-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
@@ -232,6 +247,49 @@ h1, h2, h3 { line-height: 1.25; }
 .band-card.moat-exposed { background: var(--exposed-bg); }
 .band-card.moat-exposed strong { color: var(--exposed); }
 
+/* ------------------------------------------------------------------ your moves */
+.moves-ask { max-width: 620px; margin: 56px auto 0; text-align: center; }
+.moves-ask h1 { font-size: 38px; margin: 0 0 10px; letter-spacing: -0.015em; }
+.moves-ask-sub { font-size: 17px; color: var(--ink-2); margin: 0 0 26px; }
+.moves-ask-card { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 24px; }
+
+.moves { max-width: 1040px; margin: 0 auto; }
+.moves-edit { margin-top: 30px; }
+.moves-you { display: flex; gap: 24px; align-items: flex-start; margin-top: 24px; padding: 28px; border-radius: 18px; border: 1px solid var(--line); background: #fff; box-shadow: var(--shadow); }
+.moves-you.moat-strong { background: #f3faf7; }
+.moves-you.moat-moderate { background: #fefaf0; }
+.moves-you.moat-exposed { background: #fdf4f3; }
+.moves-you h1 { margin: 2px 0 4px; font-size: 30px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.moves-you-band { margin: 0 0 10px; font-weight: 600; color: var(--ink-2); }
+.moves-you-intro { margin: 8px 0 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+
+.moves-section { margin-top: 36px; }
+.moves-section h2, .moves-bottom h2 { font-size: 23px; margin: 0 0 14px; }
+.move-paths { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.move-path {
+  display: flex; flex-direction: column; gap: 6px; text-decoration: none; background: #fff; border: 1.5px solid var(--line);
+  border-radius: 14px; padding: 18px;
+}
+.move-path:hover { border-color: var(--teal); }
+.move-path-family { font-size: 12.5px; font-weight: 700; color: var(--teal-dark); text-transform: uppercase; letter-spacing: 0.04em; }
+.move-path-title { font-size: 18px; }
+.move-path-why { color: var(--ink-2); font-size: 14.5px; line-height: 1.45; flex: 1; }
+.move-path-cta { color: var(--teal-dark); font-weight: 700; font-size: 14.5px; }
+.moves-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.chip-delta { background: var(--teal-soft); color: var(--teal-dark); font-weight: 700; font-size: 13px; white-space: nowrap; }
+
+.moves-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 40px; }
+.moves-share, .moves-signup { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; box-shadow: var(--shadow); }
+.share-card { margin: 0 0 16px; padding: 16px 18px; border-radius: 12px; background: linear-gradient(120deg, var(--teal-dark), #127a8c); color: #fff; font-weight: 600; font-size: 17px; line-height: 1.45; }
+.signup-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.signup-form input[type="email"] { flex: 1; min-width: 200px; font: inherit; font-size: 16px; padding: 12px 14px; border: 1.5px solid #c3cbd2; border-radius: 10px; }
+.signup-form button { cursor: pointer; font: inherit; font-weight: 700; }
+.signup-form button:disabled { opacity: 0.7; }
+.signup-error { width: 100%; margin: 4px 0 0; color: var(--exposed); font-size: 14px; }
+.signup-done { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--strong-bg); color: var(--strong); font-weight: 600; }
+.honeypot { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
 /* ------------------------------------------------------------------ footer */
 .site-footer { border-top: 1px solid var(--line); padding: 22px 24px 30px; text-align: center; color: var(--ink-3); font-size: 13.5px; background: #fff; }
 .site-footer p { margin: 4px 0; }
@@ -240,6 +298,8 @@ h1, h2, h3 { line-height: 1.25; }
 @media (max-width: 900px) {
   .site-header-inner { gap: 20px; height: 62px; padding: 0 16px; }
   .logo { font-size: 22px; }
+  .site-nav { gap: 18px; }
+  .site-nav a { font-size: 15px; }
   .site-nav a:last-child { display: none; }
   .site-main { padding: 0 14px 40px; }
   .hero-shape { top: -1080px; left: -760px; }
@@ -256,6 +316,15 @@ h1, h2, h3 { line-height: 1.25; }
   .welcome-tagline { font-size: 16px; }
   .quick-chips { justify-content: center; }
   .promo-card { display: none; }
+  .moves-cta { display: flex; width: 100%; margin-top: 20px; font-size: 17px; padding: 15px 20px; }
+  .moves-ask { margin-top: 28px; }
+  .moves-ask h1 { font-size: 30px; }
+  .moves-ask-card { padding: 18px; }
+  .check-form.is-compact { flex-direction: column; align-items: stretch; }
+  .check-form.is-compact .check-button { width: 100%; }
+  .moves-you { flex-direction: column; gap: 12px; padding: 20px; }
+  .moves-you h1 { font-size: 25px; }
+  .moves-bottom { grid-template-columns: 1fr; }
   .list-title { text-align: left; margin-top: 28px; font-size: 21px; }
 
   .filter-area { display: block; }

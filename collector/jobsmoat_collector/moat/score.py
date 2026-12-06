@@ -153,28 +153,38 @@ FAMILIES: tuple[Family, ...] = (
             "machinist", "warehouse", "picker", "packer", "forklift", "material handler", "fulfillment")),
 )
 
-_COMPILED = tuple(
-    (fam, re.compile("|".join(p if p.startswith(r"\b") else r"\b" + re.escape(p) + r"\b" for p in fam.patterns), re.I))
-    for fam in FAMILIES
-)
+def _family_pattern(fam: Family) -> str:
+    return "|".join(p if p.startswith(r"\b") else r"\b" + re.escape(p) + r"\b" for p in fam.patterns)
+
+
+_COMPILED = tuple((fam, re.compile(_family_pattern(fam), re.I)) for fam in FAMILIES)
 
 DEFAULT_SCORE = 50
+MIN_SCORE, MAX_SCORE = 5, 95
+UNKNOWN_REASON = "Not yet in the JobsMoat Index, so it gets a neutral score for now"
 
-_LICENSED = re.compile(r"\b(licensed|license|journeyman|master|certified|certification|board certified)\b", re.I)
-_LEADERSHIP = re.compile(r"\b(senior|sr\.?|lead|supervisor|head|principal|chief|foreman)\b", re.I)
-_ENTRY = re.compile(r"\b(entry[- ]level|junior|jr\.?|trainee|intern|internship)\b", re.I)
+# (key, pattern, points, reason). "leadership" only applies to a matched, non-management family.
+MODIFIERS = (
+    ("licensed", r"\b(licensed|license|journeyman|master|certified|certification|board certified)\b", 4,
+     "A license or certification adds to your edge"),
+    ("leadership", r"\b(senior|sr\.?|lead|supervisor|head|principal|chief|foreman)\b", 4,
+     "Senior roles lean on judgment that AI supports, not replaces"),
+    ("entry", r"\b(entry[- ]level|junior|jr\.?|trainee|intern|internship)\b", -4,
+     "Entry-level tasks are the first to shift to AI"),
+)
+REMOTE_POINTS = -5
+REMOTE_REASON = "Fully remote tasks are easier to hand to AI or offshore"
+_MODS = tuple((key, re.compile(pattern, re.I), points, reason) for key, pattern, points, reason in MODIFIERS)
+BANDS = (("strong", 75), ("moderate", 55), ("exposed", 0))
 
 
 def band_for(score: int) -> str:
-    if score >= 75:
-        return "strong"
-    if score >= 55:
-        return "moderate"
-    return "exposed"
+    return next(name for name, floor in BANDS if score >= floor)
 
 
 def score_job(job: Job) -> Job:
-    """Fill the moat_* fields on a job in place and return it."""
+    """Fill the moat_* fields on a job in place and return it.
+    web/lib/moat.ts mirrors this logic using the exported rules (jobsmoat-collect export-rules)."""
     title = job.title or ""
     family = next((fam for fam, rx in _COMPILED if rx.search(title)), None)
 
@@ -183,29 +193,46 @@ def score_job(job: Job) -> Job:
         score = DEFAULT_SCORE
         job.moat_family = None
         job.moat_confidence = "low"
-        reasons.append("Not yet in the JobsMoat Index, so it gets a neutral score for now")
+        reasons.append(UNKNOWN_REASON)
     else:
         score = family.base
         job.moat_family = family.key
         job.moat_confidence = "high"
         reasons.append(family.reason)
 
-    if _LICENSED.search(title):
-        score += 4
-        reasons.append("A license or certification adds to your edge")
-    if family is not None and family.key != "management" and _LEADERSHIP.search(title):
-        score += 4
-        reasons.append("Senior roles lean on judgment that AI supports, not replaces")
-    if _ENTRY.search(title):
-        score -= 4
-        reasons.append("Entry-level tasks are the first to shift to AI")
+    for key, rx, points, reason in _MODS:
+        if key == "leadership" and (family is None or family.key == "management"):
+            continue
+        if rx.search(title):
+            score += points
+            reasons.append(reason)
     if job.workplace_type == "remote":
-        score -= 5
-        reasons.append("Fully remote tasks are easier to hand to AI or offshore")
+        score += REMOTE_POINTS
+        reasons.append(REMOTE_REASON)
 
-    score = max(5, min(95, score))
+    score = max(MIN_SCORE, min(MAX_SCORE, score))
     job.moat_score = score
     job.moat_band = band_for(score)
     job.moat_reasons = reasons
     job.moat_model_version = MODEL_VERSION
     return job
+
+
+def export_rules() -> dict:
+    """Everything the website needs to score a typed job title exactly like the collector."""
+    from .moves import MOVES
+
+    return {
+        "model_version": MODEL_VERSION,
+        "default_score": DEFAULT_SCORE,
+        "min_score": MIN_SCORE,
+        "max_score": MAX_SCORE,
+        "unknown_reason": UNKNOWN_REASON,
+        "bands": [{"name": n, "floor": f} for n, f in BANDS],
+        "families": [
+            {"key": f.key, "label": f.label, "base": f.base, "reason": f.reason, "pattern": _family_pattern(f)}
+            for f in FAMILIES
+        ],
+        "modifiers": [{"key": k, "pattern": p, "points": pts, "reason": r} for k, p, pts, r in MODIFIERS],
+        "moves": MOVES,
+    }

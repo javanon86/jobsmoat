@@ -40,13 +40,25 @@ Job search for roles where AI is a complement, not a replacement. Every listing 
 
 Try it: `python -m jobsmoat_collector score "Journeyman Electrician"`
 
+The website scores job titles typed into **Check your job** with the same rules, exported to `web/data/moat-rules.json`. The related-role map in `moat/moves.py` is exported to the same file. After editing either one, run `python -m jobsmoat_collector export-rules` (a test fails if you forget).
+
+## Check your job (`/my-moves`)
+
+Visitors type their current job and see three things:
+
+- that job's Moat Score
+- related roles that fit their experience
+- the highest-scoring jobs near them, with the city filled in automatically from Vercel's location headers
+
+Thin city results are topped up from the rest of the state. Visitors can share their result or sign up for emails, and signups go to the `alert_signups` table. The website can only add rows there and can't read them; view signups in Supabase's Table Editor.
+
 ---
 
 ## Setup (about an hour, all free tiers)
 
 ### 1. Database — Supabase
 1. Create a project at [supabase.com](https://supabase.com) and save the database password.
-2. Open **SQL Editor**, paste the contents of `db/schema.sql` and run it.
+2. Open **SQL Editor**, paste the contents of `db/schema.sql` and run it. It's safe to re-run whenever the schema changes, such as when the `alert_signups` table was added.
 3. Collect three values:
    - **Project Settings → Database → Connection string → Session pooler** → this is `DATABASE_URL`. Use the pooler, not the direct connection: GitHub's servers can't reach the direct one.
    - **Project Settings → API** → Project URL (`SUPABASE_URL`) and the `anon` public key (`SUPABASE_ANON_KEY`).

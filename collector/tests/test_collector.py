@@ -226,3 +226,23 @@ def test_database_roundtrip():
     hit = conn.execute("select title from jobs where search_tsv @@ websearch_to_tsquery('english', 'hvac')").fetchone()
     assert hit[0] == "HVAC Service Technician"
     conn.close()
+
+
+# ----------------------------------------------------------------------------- shared rules
+
+def test_web_rules_file_is_up_to_date():
+    from jobsmoat_collector.moat.score import export_rules
+    rules_path = Path(__file__).resolve().parents[2] / "web" / "data" / "moat-rules.json"
+    assert json.loads(rules_path.read_text()) == json.loads(json.dumps(export_rules())), \
+        "Run: python -m jobsmoat_collector export-rules"
+
+
+def test_moves_point_to_real_families():
+    from jobsmoat_collector.moat.moves import MOVES
+    from jobsmoat_collector.moat.score import FAMILIES
+    keys = {f.key for f in FAMILIES}
+    for source, moves in MOVES.items():
+        assert source in keys, source
+        for move in moves:
+            assert move["family"] in keys, (source, move)
+            assert move["why"] and move["search"]

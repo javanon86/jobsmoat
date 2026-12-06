@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/", label: "Find jobs" },
+  { href: "/my-moves", label: "Check your job" },
   { href: "/moat-score", label: "How the Moat Score works" },
 ];
 

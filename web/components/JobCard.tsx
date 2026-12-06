@@ -3,14 +3,15 @@ import type { Job } from "@/lib/jobs";
 import { EMPLOYMENT_LABEL, WORKPLACE_LABEL, formatSalary, isNew, locationLine, timeAgo } from "@/lib/format";
 import MoatBadge from "./MoatBadge";
 
-type Props = { job: Job; href: string; selected: boolean };
+type Props = { job: Job; href: string; selected: boolean; delta?: number };
 
-export default function JobCard({ job, href, selected }: Props) {
+export default function JobCard({ job, href, selected, delta }: Props) {
   const salary = formatSalary(job);
   return (
     <Link href={href} scroll={false} className={`job-card${selected ? " is-selected" : ""}`} aria-current={selected ? "true" : undefined}>
       <div className="job-card-top">
         <MoatBadge score={job.moat_score} band={job.moat_band} />
+        {delta !== undefined && delta > 0 && <span className="chip chip-delta">+{delta} vs your job</span>}
         {isNew(job.posted_at) && <span className="chip chip-new">New</span>}
       </div>
       <h3 className="job-card-title">{job.title}</h3>

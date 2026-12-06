@@ -1,0 +1,627 @@
+{
+ "model_version": "v0-rules-2026-12",
+ "default_score": 50,
+ "min_score": 5,
+ "max_score": 95,
+ "unknown_reason": "Not yet in the JobsMoat Index, so it gets a neutral score for now",
+ "bands": [
+  {
+   "name": "strong",
+   "floor": 75
+  },
+  {
+   "name": "moderate",
+   "floor": 55
+  },
+  {
+   "name": "exposed",
+   "floor": 0
+  }
+ ],
+ "families": [
+  {
+   "key": "telemarketing",
+   "label": "Telemarketing & appointment setting",
+   "base": 10,
+   "reason": "AI now handles most scripted calls and outreach",
+   "pattern": "\\btelemarketer\\b|\\btelemarketing\\b|\\bappointment\\ setter\\b|\\bcold\\ caller\\b"
+  },
+  {
+   "key": "transcription",
+   "label": "Transcription & data entry",
+   "base": 10,
+   "reason": "AI turns speech and documents into text in seconds",
+   "pattern": "\\btranscriptionist\\b|\\btranscription\\b|\\bdata\\ entry\\b|\\bdata\\-entry\\b|\\btypist\\b"
+  },
+  {
+   "key": "medical_admin",
+   "label": "Medical coding & billing",
+   "base": 18,
+   "reason": "Rules-based coding and billing is shifting to AI tools",
+   "pattern": "\\bmedical\\ coder\\b|\\bmedical\\ coding\\b|\\bmedical\\ billing\\b|\\bmedical\\ biller\\b|\\bcoding\\ specialist\\b|\\bbilling\\ specialist\\b|\\brevenue\\ cycle\\b|\\bprior\\ authorization\\b|\\binsurance\\ verification\\b"
+  },
+  {
+   "key": "customer_service",
+   "label": "Customer service & support",
+   "base": 22,
+   "reason": "AI assistants now handle many routine support requests",
+   "pattern": "\\bcustomer\\ service\\b|\\bcustomer\\ support\\b|\\bcall\\ center\\b|\\bcontact\\ center\\b|\\bcustomer\\ care\\b|\\bsupport\\ specialist\\b|\\bhelp\\ desk\\b|\\bhelpdesk\\b|\\bchat\\ agent\\b|\\bclient\\ services\\ representative\\b"
+  },
+  {
+   "key": "clerical",
+   "label": "Clerical & administrative",
+   "base": 22,
+   "reason": "AI tools are taking on scheduling, filing and correspondence",
+   "pattern": "\\breceptionist\\b|\\badministrative\\ assistant\\b|\\badmin\\ assistant\\b|\\boffice\\ assistant\\b|\\bsecretary\\b|\\bclerk\\b|\\bfront\\ desk\\ coordinator\\b|\\bscheduler\\b|\\boffice\\ coordinator\\b|\\badministrative\\ coordinator\\b|\\bexecutive\\ assistant\\b|\\bvirtual\\ assistant\\b"
+  },
+  {
+   "key": "back_office_finance",
+   "label": "Finance & insurance back office",
+   "base": 25,
+   "reason": "AI speeds up document-heavy claims, invoice and loan work",
+   "pattern": "\\bbookkeeper\\b|\\bbookkeeping\\b|\\baccounts\\ payable\\b|\\baccounts\\ receivable\\b|\\bclaims\\ adjuster\\b|\\bclaims\\ examiner\\b|\\bclaims\\ processor\\b|\\bclaims\\ specialist\\b|\\bunderwriter\\b|\\bloan\\ processor\\b|\\bloan\\ officer\\b|\\bmortgage\\ processor\\b|\\btax\\ preparer\\b|\\bpayroll\\b|\\bbilling\\b|\\bcollections\\ specialist\\b"
+  },
+  {
+   "key": "legal_support",
+   "label": "Legal support",
+   "base": 28,
+   "reason": "AI tools are taking on document review and first drafts",
+   "pattern": "\\bparalegal\\b|\\blegal\\ assistant\\b|\\blegal\\ secretary\\b|\\bdocument\\ review\\b|\\blitigation\\ support\\b"
+  },
+  {
+   "key": "content",
+   "label": "Writing, translation & design",
+   "base": 30,
+   "reason": "AI drafts text, translations and images; human taste and editing still matter",
+   "pattern": "\\bcopywriter\\b|\\bcontent\\ writer\\b|\\bcontent\\ creator\\b|\\bwriter\\b|\\beditor\\b|\\bproofreader\\b|\\btranslator\\b|\\binterpreter\\b|\\bgraphic\\ designer\\b|\\bsocial\\ media\\b|\\bseo\\ specialist\\b"
+  },
+  {
+   "key": "pharmacy_tech",
+   "label": "Pharmacy technician",
+   "base": 45,
+   "reason": "Dispensing is automating, while patient contact stays human",
+   "pattern": "\\bpharmacy\\ technician\\b|\\bpharmacy\\ tech\\b"
+  },
+  {
+   "key": "software_it",
+   "label": "Software & IT",
+   "base": 40,
+   "reason": "AI assistants are reshaping coding and IT support; people who use them well gain leverage",
+   "pattern": "\\bsoftware\\ engineer\\b|\\bsoftware\\ developer\\b|\\bdeveloper\\b|\\bprogrammer\\b|\\bweb\\ developer\\b|\\bqa\\ tester\\b|\\bquality\\ assurance\\ analyst\\b|\\bit\\ support\\b|\\bdesktop\\ support\\b|\\bsystems\\ administrator\\b|\\bdevops\\b|\\bdata\\ engineer\\b"
+  },
+  {
+   "key": "analysis",
+   "label": "Analysis & research",
+   "base": 35,
+   "reason": "AI speeds up analysis and reporting; interpretation and judgment stay human",
+   "pattern": "\\bdata\\ analyst\\b|\\bbusiness\\ analyst\\b|\\bfinancial\\ analyst\\b|\\bresearch\\ analyst\\b|\\banalyst\\b|\\baccountant\\b|\\bauditor\\b|\\bresearcher\\b"
+  },
+  {
+   "key": "patient_care",
+   "label": "Hands-on patient care",
+   "base": 87,
+   "reason": "AI can help with charting; hands-on care and patient trust stay human",
+   "pattern": "\\bregistered\\ nurse\\b|\\brn\\b|\\blpn\\b|\\blvn\\b|\\bcna\\b|\\bnurse\\b|\\bnursing\\ assistant\\b|\\bnurse\\ practitioner\\b|\\bphysician\\ assistant\\b|\\bphysician\\b|\\bsurgeon\\b|\\banesthesiologist\\b|\\bparamedic\\b|\\bemt\\b|\\brespiratory\\ therapist\\b|\\bphysical\\ therapist\\b|\\boccupational\\ therapist\\b|\\bspeech\\ language\\ pathologist\\b|\\bspeech\\-language\\ pathologist\\b|\\bdental\\ hygienist\\b|\\bdentist\\b|\\bsurgical\\ technologist\\b|\\bsurgical\\ tech\\b|\\bmidwife\\b|\\bhome\\ health\\ aide\\b|\\bcaregiver\\b|\\bpersonal\\ care\\ aide\\b|\\bpatient\\ care\\ technician\\b|\\bdirect\\ support\\ professional\\b"
+  },
+  {
+   "key": "skilled_trades",
+   "label": "Skilled trades",
+   "base": 88,
+   "reason": "AI can help with estimates and scheduling; the hands-on craft stays yours",
+   "pattern": "\\belectrician\\b|\\bplumber\\b|\\bpipefitter\\b|\\bsteamfitter\\b|\\bhvac\\b|\\brefrigeration\\b|\\bwelder\\b|\\bwelding\\b|\\bcarpenter\\b|\\bmillwright\\b|\\blineman\\b|\\bline\\ worker\\b|\\blineworker\\b|\\belevator\\b|\\bboilermaker\\b|\\bsheet\\ metal\\b|\\broofer\\b|\\bmason\\b|\\bbricklayer\\b|\\bironworker\\b|\\bglazier\\b|\\binsulation\\b|\\bjourneyman\\b|\\bapprentice\\b|\\bdrywall\\b|\\bpainter\\b|\\bsolar\\ installer\\b|\\bfire\\ sprinkler\\b|\\blow\\ voltage\\ technician\\b"
+  },
+  {
+   "key": "public_safety",
+   "label": "Public safety & emergency response",
+   "base": 86,
+   "reason": "Emergency response needs people on the scene making judgment calls",
+   "pattern": "\\bfirefighter\\b|\\bfire\\ fighter\\b|\\bpolice\\ officer\\b|\\bsheriff\\b|\\bdeputy\\ sheriff\\b|\\bcorrections\\ officer\\b|\\bcorrectional\\ officer\\b|\\bdispatcher\\b|\\blifeguard\\b|\\bpark\\ ranger\\b|\\bgame\\ warden\\b"
+  },
+  {
+   "key": "maintenance_repair",
+   "label": "Installation, maintenance & repair",
+   "base": 84,
+   "reason": "AI can help diagnose problems; fixing them still takes skilled hands",
+   "pattern": "\\bmaintenance\\ technician\\b|\\bmaintenance\\ mechanic\\b|\\bdiesel\\ mechanic\\b|\\bdiesel\\ technician\\b|\\bautomotive\\ technician\\b|\\bauto\\ technician\\b|\\bmechanic\\b|\\baircraft\\b|\\ba&p\\b|\\bfield\\ service\\b|\\bservice\\ technician\\b|\\bwind\\ turbine\\b|\\bfacilities\\ technician\\b|\\binstaller\\b|\\brepair\\ technician\\b|\\bequipment\\ technician\\b|\\blocksmith\\b"
+  },
+  {
+   "key": "construction_field",
+   "label": "Construction & field supervision",
+   "base": 82,
+   "reason": "AI helps with planning; running a job site takes people on the ground",
+   "pattern": "\\bconstruction\\ manager\\b|\\bsuperintendent\\b|\\bforeman\\b|\\bsite\\ supervisor\\b|\\bheavy\\ equipment\\b|\\bequipment\\ operator\\b|\\bcrane\\ operator\\b|\\bexcavator\\b|\\blaborer\\b|\\bconstruction\\b"
+  },
+  {
+   "key": "personal_services",
+   "label": "Personal & animal care services",
+   "base": 80,
+   "reason": "In-person service built on touch and relationships",
+   "pattern": "\\bhairstylist\\b|\\bhair\\ stylist\\b|\\bbarber\\b|\\bcosmetologist\\b|\\besthetician\\b|\\bmassage\\ therapist\\b|\\bpersonal\\ trainer\\b|\\bveterinarian\\b|\\bveterinary\\b|\\bvet\\ tech\\b|\\bgroomer\\b|\\bdog\\ trainer\\b"
+  },
+  {
+   "key": "behavioral_health",
+   "label": "Counseling & social services",
+   "base": 80,
+   "reason": "AI can help with notes; the therapeutic relationship stays human",
+   "pattern": "\\bsocial\\ worker\\b|\\bcounselor\\b|\\btherapist\\b|\\bpsychologist\\b|\\blcsw\\b|\\blmft\\b|\\bcase\\ manager\\b|\\bbehavior\\ technician\\b|\\brbt\\b|\\bpeer\\ support\\b|\\byouth\\ worker\\b"
+  },
+  {
+   "key": "education_childcare",
+   "label": "Teaching & childcare",
+   "base": 76,
+   "reason": "AI can help with lesson prep; teaching and care are about people",
+   "pattern": "\\bteacher\\b|\\bspecial\\ education\\b|\\bparaprofessional\\b|\\bteaching\\ assistant\\b|\\bchildcare\\b|\\bchild\\ care\\b|\\bdaycare\\b|\\bpreschool\\b|\\bnanny\\b|\\bcoach\\b|\\binstructor\\b"
+  },
+  {
+   "key": "allied_health",
+   "label": "Allied health & diagnostics",
+   "base": 72,
+   "reason": "AI assists with analysis; patient-facing work stays human",
+   "pattern": "\\bphlebotomist\\b|\\bphlebotomy\\b|\\bsonographer\\b|\\bradiologic\\b|\\bx\\-ray\\b|\\bmri\\ technologist\\b|\\bmedical\\ assistant\\b|\\blab\\ technician\\b|\\blaboratory\\ technician\\b|\\boptician\\b|\\bdietitian\\b"
+  },
+  {
+   "key": "agriculture_grounds",
+   "label": "Agriculture, grounds & outdoor work",
+   "base": 74,
+   "reason": "Outdoor physical work in changing conditions stays hands-on",
+   "pattern": "\\barborist\\b|\\btree\\ trimmer\\b|\\blandscaper\\b|\\blandscaping\\b|\\bgroundskeeper\\b|\\bfarm\\b|\\bagricultural\\b|\\bnursery\\ worker\\b|\\bpest\\ control\\b|\\bexterminator\\b"
+  },
+  {
+   "key": "hospitality",
+   "label": "Food service & hospitality",
+   "base": 66,
+   "reason": "AI streamlines ordering and checkout; cooking and hospitality stay personal",
+   "pattern": "\\bchef\\b|\\bcook\\b|\\bline\\ cook\\b|\\bsous\\ chef\\b|\\bbartender\\b|\\bserver\\b|\\bhousekeeper\\b|\\bhousekeeping\\b|\\bdishwasher\\b|\\bbarista\\b|\\bhost\\b|\\bbanquet\\b"
+  },
+  {
+   "key": "engineering_physical",
+   "label": "Engineering & inspection (physical systems)",
+   "base": 66,
+   "reason": "AI speeds up design work; field checks and sign-off stay with people",
+   "pattern": "\\bcivil\\ engineer\\b|\\bmechanical\\ engineer\\b|\\belectrical\\ engineer\\b|\\bfield\\ engineer\\b|\\bbuilding\\ inspector\\b|\\binspector\\b|\\bsurveyor\\b|\\bsafety\\ manager\\b|\\bsafety\\ specialist\\b"
+  },
+  {
+   "key": "retail_cashier",
+   "label": "Retail checkout",
+   "base": 25,
+   "reason": "Checkout is moving to self-service",
+   "pattern": "\\bcashier\\b|\\bcheckout\\b|\\bretail\\ associate\\b|\\bsales\\ associate\\b|\\bstocker\\b"
+  },
+  {
+   "key": "management",
+   "label": "Operations & people management",
+   "base": 62,
+   "reason": "AI handles reporting; leading people takes judgment",
+   "pattern": "\\bgeneral\\ manager\\b|\\bstore\\ manager\\b|\\boperations\\ manager\\b|\\bplant\\ manager\\b|\\bbranch\\ manager\\b|\\brestaurant\\ manager\\b|\\bdirector\\b|\\bmanager\\b"
+  },
+  {
+   "key": "sales",
+   "label": "Sales & account management",
+   "base": 56,
+   "reason": "AI helps with prospecting; trust and closing stay human",
+   "pattern": "\\baccount\\ executive\\b|\\bsales\\ representative\\b|\\boutside\\ sales\\b|\\bsales\\ manager\\b|\\baccount\\ manager\\b|\\breal\\ estate\\ agent\\b|\\brealtor\\b|\\bbusiness\\ development\\b|\\bsales\\b"
+  },
+  {
+   "key": "transportation",
+   "label": "Driving & transportation",
+   "base": 52,
+   "reason": "Driving is hands-on today, though autonomous vehicles may change it over time",
+   "pattern": "\\btruck\\ driver\\b|\\bcdl\\b|\\bdelivery\\ driver\\b|\\bdriver\\b|\\bcourier\\b|\\bbus\\ operator\\b|\\bpilot\\b|\\bflight\\ attendant\\b|\\bdispatcher\\b"
+  },
+  {
+   "key": "production",
+   "label": "Production, warehouse & assembly",
+   "base": 45,
+   "reason": "Robotics is taking on repetitive production and warehouse tasks",
+   "pattern": "\\bassembler\\b|\\bproduction\\ worker\\b|\\bproduction\\ associate\\b|\\bmachine\\ operator\\b|\\bcnc\\b|\\bmachinist\\b|\\bwarehouse\\b|\\bpicker\\b|\\bpacker\\b|\\bforklift\\b|\\bmaterial\\ handler\\b|\\bfulfillment\\b"
+  }
+ ],
+ "modifiers": [
+  {
+   "key": "licensed",
+   "pattern": "\\b(licensed|license|journeyman|master|certified|certification|board certified)\\b",
+   "points": 4,
+   "reason": "A license or certification adds to your edge"
+  },
+  {
+   "key": "leadership",
+   "pattern": "\\b(senior|sr\\.?|lead|supervisor|head|principal|chief|foreman)\\b",
+   "points": 4,
+   "reason": "Senior roles lean on judgment that AI supports, not replaces"
+  },
+  {
+   "key": "entry",
+   "pattern": "\\b(entry[- ]level|junior|jr\\.?|trainee|intern|internship)\\b",
+   "points": -4,
+   "reason": "Entry-level tasks are the first to shift to AI"
+  }
+ ],
+ "moves": {
+  "telemarketing": [
+   {
+    "family": "sales",
+    "why": "Your phone and persuasion skills carry into relationship selling",
+    "search": "outside sales"
+   },
+   {
+    "family": "public_safety",
+    "why": "Staying calm on the phone is the core of emergency dispatch",
+    "search": "dispatcher"
+   },
+   {
+    "family": "allied_health",
+    "why": "Patient-facing clinics value strong communicators",
+    "search": "medical assistant"
+   }
+  ],
+  "transcription": [
+   {
+    "family": "public_safety",
+    "why": "Fast, accurate typing under pressure suits emergency dispatch",
+    "search": "dispatcher"
+   },
+   {
+    "family": "allied_health",
+    "why": "Medical terminology and detail work transfer to clinical support",
+    "search": "medical assistant"
+   }
+  ],
+  "medical_admin": [
+   {
+    "family": "allied_health",
+    "why": "You already know medical workflows; clinical roles add hands-on care",
+    "search": "medical assistant"
+   },
+   {
+    "family": "patient_care",
+    "why": "Short certificate programs lead into direct patient care",
+    "search": "patient care technician"
+   },
+   {
+    "family": "allied_health",
+    "why": "Phlebotomy is a fast, in-demand step into healthcare",
+    "search": "phlebotomist"
+   }
+  ],
+  "customer_service": [
+   {
+    "family": "patient_care",
+    "why": "Patience and empathy are the heart of patient care",
+    "search": "certified nursing assistant"
+   },
+   {
+    "family": "public_safety",
+    "why": "Handling tough calls translates directly to dispatch",
+    "search": "dispatcher"
+   },
+   {
+    "family": "maintenance_repair",
+    "why": "Customer-facing technicians combine people skills with hands-on work",
+    "search": "field service technician"
+   },
+   {
+    "family": "sales",
+    "why": "Knowing what customers need is the start of account management",
+    "search": "account manager"
+   }
+  ],
+  "clerical": [
+   {
+    "family": "allied_health",
+    "why": "Organized, detail-minded people do well in clinic roles",
+    "search": "medical assistant"
+   },
+   {
+    "family": "education_childcare",
+    "why": "Classrooms need organized support staff",
+    "search": "teaching assistant"
+   },
+   {
+    "family": "management",
+    "why": "Running an office is a step toward operations management",
+    "search": "office manager"
+   }
+  ],
+  "back_office_finance": [
+   {
+    "family": "management",
+    "why": "Process and numbers experience suits operations leadership",
+    "search": "operations manager"
+   },
+   {
+    "family": "engineering_physical",
+    "why": "Compliance and detail work carry into inspection",
+    "search": "inspector"
+   },
+   {
+    "family": "sales",
+    "why": "Product knowledge in finance and insurance helps in client-facing roles",
+    "search": "account manager"
+   }
+  ],
+  "legal_support": [
+   {
+    "family": "behavioral_health",
+    "why": "Case work and advocacy skills fit case management",
+    "search": "case manager"
+   },
+   {
+    "family": "engineering_physical",
+    "why": "Reading rules closely is the core of code and safety inspection",
+    "search": "inspector"
+   },
+   {
+    "family": "management",
+    "why": "Coordinating complex cases builds operations skills",
+    "search": "operations manager"
+   }
+  ],
+  "content": [
+   {
+    "family": "education_childcare",
+    "why": "Explaining ideas clearly is the heart of teaching",
+    "search": "teacher"
+   },
+   {
+    "family": "sales",
+    "why": "Storytelling skills win clients in relationship sales",
+    "search": "account executive"
+   },
+   {
+    "family": "management",
+    "why": "Leading creative projects builds people-management skills",
+    "search": "manager"
+   }
+  ],
+  "pharmacy_tech": [
+   {
+    "family": "patient_care",
+    "why": "Your clinical knowledge transfers to direct patient care",
+    "search": "patient care technician"
+   },
+   {
+    "family": "allied_health",
+    "why": "Lab and specimen work builds on pharmacy precision",
+    "search": "phlebotomist"
+   }
+  ],
+  "software_it": [
+   {
+    "family": "skilled_trades",
+    "why": "Low-voltage and smart-building work rewards technical minds",
+    "search": "low voltage technician"
+   },
+   {
+    "family": "maintenance_repair",
+    "why": "Troubleshooting skills transfer to field equipment",
+    "search": "field service technician"
+   },
+   {
+    "family": "engineering_physical",
+    "why": "Systems thinking fits engineering roles with field work",
+    "search": "field engineer"
+   }
+  ],
+  "analysis": [
+   {
+    "family": "engineering_physical",
+    "why": "Analytical rigor suits safety and inspection roles",
+    "search": "safety specialist"
+   },
+   {
+    "family": "management",
+    "why": "Turning data into decisions is what operations leaders do",
+    "search": "operations manager"
+   }
+  ],
+  "retail_cashier": [
+   {
+    "family": "patient_care",
+    "why": "Customer care skills carry into caregiving, often with paid training",
+    "search": "nursing assistant"
+   },
+   {
+    "family": "skilled_trades",
+    "why": "Apprenticeships pay you while you learn a trade",
+    "search": "apprentice"
+   },
+   {
+    "family": "hospitality",
+    "why": "Kitchen roles build hands-on skills and move up fast",
+    "search": "line cook"
+   }
+  ],
+  "production": [
+   {
+    "family": "skilled_trades",
+    "why": "Shop-floor experience is a head start in the trades",
+    "search": "apprentice electrician"
+   },
+   {
+    "family": "maintenance_repair",
+    "why": "Keeping machines running is a natural next step",
+    "search": "maintenance technician"
+   }
+  ],
+  "transportation": [
+   {
+    "family": "maintenance_repair",
+    "why": "Knowing vehicles from the driver's seat helps in repair",
+    "search": "diesel mechanic"
+   },
+   {
+    "family": "construction_field",
+    "why": "Equipment operation builds on driving skills",
+    "search": "heavy equipment operator"
+   }
+  ],
+  "sales": [
+   {
+    "family": "management",
+    "why": "Hitting targets and leading accounts builds toward management",
+    "search": "operations manager"
+   },
+   {
+    "family": "skilled_trades",
+    "why": "Service businesses value technicians who can also sell",
+    "search": "solar installer"
+   }
+  ],
+  "management": [
+   {
+    "family": "construction_field",
+    "why": "Leading people and schedules suits site supervision",
+    "search": "superintendent"
+   },
+   {
+    "family": "management",
+    "why": "Hands-on operations leadership holds up well",
+    "search": "general manager"
+   }
+  ],
+  "hospitality": [
+   {
+    "family": "personal_services",
+    "why": "Service skills carry into personal care and fitness",
+    "search": "personal trainer"
+   },
+   {
+    "family": "patient_care",
+    "why": "Caring for guests translates to caring for clients",
+    "search": "caregiver"
+   },
+   {
+    "family": "management",
+    "why": "Restaurant experience leads to running the floor",
+    "search": "restaurant manager"
+   }
+  ],
+  "skilled_trades": [
+   {
+    "family": "skilled_trades",
+    "why": "Licensed and senior trade roles score even higher",
+    "search": "journeyman"
+   },
+   {
+    "family": "construction_field",
+    "why": "Trade experience leads into site supervision",
+    "search": "foreman"
+   }
+  ],
+  "patient_care": [
+   {
+    "family": "patient_care",
+    "why": "Advanced and specialty care roles score even higher",
+    "search": "registered nurse"
+   },
+   {
+    "family": "behavioral_health",
+    "why": "Care skills carry into counseling and case work",
+    "search": "case manager"
+   }
+  ],
+  "public_safety": [
+   {
+    "family": "public_safety",
+    "why": "Specialized and senior roles in public safety",
+    "search": "firefighter"
+   },
+   {
+    "family": "patient_care",
+    "why": "Emergency skills transfer to paramedic work",
+    "search": "paramedic"
+   }
+  ],
+  "maintenance_repair": [
+   {
+    "family": "skilled_trades",
+    "why": "A trade license adds to your edge",
+    "search": "electrician"
+   },
+   {
+    "family": "maintenance_repair",
+    "why": "Specialized equipment technicians are in demand",
+    "search": "field service technician"
+   }
+  ],
+  "construction_field": [
+   {
+    "family": "construction_field",
+    "why": "Supervision roles build on site experience",
+    "search": "superintendent"
+   },
+   {
+    "family": "skilled_trades",
+    "why": "Licensed trades pair well with site experience",
+    "search": "electrician"
+   }
+  ],
+  "personal_services": [
+   {
+    "family": "personal_services",
+    "why": "Grow into specialty or senior service roles",
+    "search": "massage therapist"
+   }
+  ],
+  "behavioral_health": [
+   {
+    "family": "behavioral_health",
+    "why": "Licensed clinical roles score even higher",
+    "search": "therapist"
+   },
+   {
+    "family": "education_childcare",
+    "why": "Counseling skills fit special education",
+    "search": "special education"
+   }
+  ],
+  "education_childcare": [
+   {
+    "family": "education_childcare",
+    "why": "Specialized teaching roles are in demand",
+    "search": "special education teacher"
+   },
+   {
+    "family": "behavioral_health",
+    "why": "Working with kids leads into counseling and behavior support",
+    "search": "behavior technician"
+   }
+  ],
+  "allied_health": [
+   {
+    "family": "patient_care",
+    "why": "Clinical experience is a step toward nursing",
+    "search": "nurse"
+   },
+   {
+    "family": "allied_health",
+    "why": "Imaging and lab specialties pay more",
+    "search": "sonographer"
+   }
+  ],
+  "agriculture_grounds": [
+   {
+    "family": "agriculture_grounds",
+    "why": "Specialized roles like arborist score higher",
+    "search": "arborist"
+   },
+   {
+    "family": "construction_field",
+    "why": "Outdoor work leads into equipment and site roles",
+    "search": "heavy equipment operator"
+   }
+  ],
+  "engineering_physical": [
+   {
+    "family": "construction_field",
+    "why": "Field engineering leads into project leadership",
+    "search": "construction manager"
+   },
+   {
+    "family": "engineering_physical",
+    "why": "Inspection and field roles keep you on site",
+    "search": "inspector"
+   }
+  ]
+ }
+}
