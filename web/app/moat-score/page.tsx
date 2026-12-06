@@ -11,8 +11,15 @@ export default function MoatScorePage() {
     <article className="prose-page">
       <h1>How the Moat Score works</h1>
       <p className="lead">
-        Every job on JobsMoat gets a Moat Score from 0 to 100. Higher means the work is harder for AI and
-        automation to take over.
+        Every job on JobsMoat gets a Moat Score from 0 to 100. Higher means more of the work depends on what people do
+        best: hands-on skill, judgment and trust.
+      </p>
+
+      <h2>AI as a complement</h2>
+      <p>
+        AI is transforming nearly every job. In high-scoring roles, it takes over paperwork, scheduling and routine
+        analysis, freeing people to focus on the human core of the work. That&apos;s your moat: the part of the job that
+        grows more valuable as AI handles the rest. JobsMoat helps you find those roles and make the move.
       </p>
 
       <h2>What the bands mean</h2>

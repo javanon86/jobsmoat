@@ -49,7 +49,8 @@ h1, h2, h3 { line-height: 1.25; }
 
 /* ------------------------------------------------------------------ search */
 .search-hero { padding: 28px 0 8px; }
-.search-tagline { text-align: center; margin: 0 0 14px; color: var(--ink-2); font-size: 15px; }
+.search-headline { text-align: center; margin: 4px 0 6px; color: var(--navy); font-size: 30px; letter-spacing: -0.015em; }
+.search-tagline { text-align: center; margin: 0 auto 18px; max-width: 640px; color: var(--ink-2); font-size: 16px; }
 .search-panel {
   max-width: 1000px; margin: 0 auto; background: var(--card); border-radius: 18px;
   box-shadow: var(--shadow); padding: 18px 22px;
@@ -199,6 +200,8 @@ h1, h2, h3 { line-height: 1.25; }
   .site-header-inner { gap: 20px; }
   .site-nav a:last-child { display: none; }
   .site-main { padding: 0 14px 40px; }
+  .search-headline { font-size: 24px; }
+  .search-tagline { font-size: 15px; }
   .search-panel { padding: 14px; }
   .search-form { flex-direction: column; }
   .search-divider { width: auto; height: 1px; margin: 0 12px; }

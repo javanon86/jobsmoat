@@ -1,6 +1,8 @@
 # JobsMoat
 
-Job search for work AI can't take. Every listing gets a **Moat Score** (0–100) for how resistant it is to AI disruption.
+**AI is changing work. We help you transform.**
+
+Job search for roles where AI is a complement, not a replacement. Every listing gets a **Moat Score** (0–100) for how much of the work depends on human skill, judgment and trust.
 
 ```
  USAJOBS API ─┐

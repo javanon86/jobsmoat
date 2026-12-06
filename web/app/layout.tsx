@@ -3,9 +3,9 @@ import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "JobsMoat · Find work AI can't take",
+  title: "JobsMoat · AI is changing work. We help you transform.",
   description:
-    "Search jobs that are resistant to AI disruption. Every listing comes with a Moat Score from 0 to 100.",
+    "Find jobs where AI is a complement, not a replacement. Every listing comes with a Moat Score from 0 to 100.",
   metadataBase: new URL("https://jobsmoat.com"),
 };
 

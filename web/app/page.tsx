@@ -38,7 +38,10 @@ export default async function SearchPage({ searchParams }: PageProps) {
   return (
     <>
       <section className="search-hero">
-        <p className="search-tagline">Find work AI can't take. Every job comes with a Moat Score.</p>
+        <h1 className="search-headline">AI is changing work. We help you transform.</h1>
+        <p className="search-tagline">
+          Find roles where AI handles the routine and you bring what only people can. Every job comes with a Moat Score.
+        </p>
         <div className="search-panel">
           <SearchForm params={params} />
           <Suspense fallback={<div className="filter-bar" />}>
@@ -107,8 +110,8 @@ export default async function SearchPage({ searchParams }: PageProps) {
             <JobDetail job={selected} backHref={explicit ? withParams(base, {}) : undefined} />
           ) : (
             <div className="detail-placeholder">
-              <h2>Jobs with a moat</h2>
-              <p>Search above to find roles that are hard for AI to replace.</p>
+              <h2>Work that grows with AI</h2>
+              <p>Search above to find roles built on human skill, judgment and trust.</p>
             </div>
           )}
         </aside>
