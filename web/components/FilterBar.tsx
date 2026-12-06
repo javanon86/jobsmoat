@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 
 type Option = { value: string; label: string };
 
@@ -63,6 +63,7 @@ export default function FilterBar() {
   const pathname = usePathname();
   const params = useSearchParams();
   const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
 
   function update(name: string, value: string) {
     const next = new URLSearchParams(params.toString());
@@ -73,10 +74,24 @@ export default function FilterBar() {
     startTransition(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false }));
   }
 
-  const active = FILTERS.some((f) => params.get(f.name) && params.get(f.name) !== f.defaultValue);
+  const activeCount = FILTERS.filter((f) => params.get(f.name) && params.get(f.name) !== f.defaultValue).length;
+  const active = activeCount > 0;
 
   return (
-    <div className="filter-bar" aria-busy={pending}>
+    <div className="filter-area">
+    <button
+      type="button"
+      className="filters-toggle"
+      aria-expanded={open}
+      aria-controls="filter-bar"
+      onClick={() => setOpen((v) => !v)}
+    >
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+        <path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+      Filters{activeCount ? ` (${activeCount})` : ""}
+    </button>
+    <div id="filter-bar" className={`filter-bar${open ? " is-open" : ""}`} aria-busy={pending}>
       {FILTERS.map((f) => (
         <label key={f.name} className={`filter${params.get(f.name) && params.get(f.name) !== f.defaultValue ? " is-active" : ""}`}>
           <span className="sr-only">{f.label}</span>
@@ -102,6 +117,7 @@ export default function FilterBar() {
           Reset
         </button>
       )}
+    </div>
     </div>
   );
 }

@@ -38,13 +38,15 @@ export default async function SearchPage({ searchParams }: PageProps) {
   return (
     <>
       <section className="search-hero">
-        <h1 className="search-headline">AI is changing work. We help you transform.</h1>
-        <p className="search-tagline">
-          Find roles where AI handles the routine and you bring what only people can. Every job comes with a Moat Score.
-        </p>
+        <div className="search-intro">
+          <h1 className="search-headline">AI is changing work. We help you transform.</h1>
+          <p className="search-tagline">
+            Find jobs where AI makes you more valuable, not replaceable. Every job comes with a Moat Score.
+          </p>
+        </div>
         <div className="search-panel">
           <SearchForm params={params} />
-          <Suspense fallback={<div className="filter-bar" />}>
+          <Suspense fallback={null}>
             <FilterBar />
           </Suspense>
         </div>

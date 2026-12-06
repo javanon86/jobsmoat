@@ -22,8 +22,8 @@
   "moat_family": "skilled_trades",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Hands-on work in varied, unpredictable sites is hard for AI and robots",
-   "Requires a license or certification"
+   "AI can help with estimates and scheduling; the hands-on craft stays yours",
+   "A license or certification adds to your edge"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 1,
@@ -52,7 +52,7 @@
   "moat_family": "patient_care",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Physical patient care, licensure and human trust are hard to automate"
+   "AI can help with charting; hands-on care and patient trust stay human"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 2,
@@ -81,8 +81,8 @@
   "moat_family": "skilled_trades",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Hands-on work in varied, unpredictable sites is hard for AI and robots",
-   "Requires a license or certification"
+   "AI can help with estimates and scheduling; the hands-on craft stays yours",
+   "A license or certification adds to your edge"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 3,
@@ -111,7 +111,7 @@
   "moat_family": "patient_care",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Physical patient care, licensure and human trust are hard to automate"
+   "AI can help with charting; hands-on care and patient trust stay human"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 4,
@@ -140,7 +140,7 @@
   "moat_family": "skilled_trades",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Hands-on work in varied, unpredictable sites is hard for AI and robots"
+   "AI can help with estimates and scheduling; the hands-on craft stays yours"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 5,
@@ -169,7 +169,7 @@
   "moat_family": "maintenance_repair",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Diagnosing and fixing physical equipment on site resists automation"
+   "AI can help diagnose problems; fixing them still takes skilled hands"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 6,
@@ -198,7 +198,7 @@
   "moat_family": "public_safety",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Emergency response needs physical presence and judgment under pressure"
+   "Emergency response needs people on the scene making judgment calls"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 7,
@@ -227,7 +227,7 @@
   "moat_family": "skilled_trades",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Hands-on work in varied, unpredictable sites is hard for AI and robots"
+   "AI can help with estimates and scheduling; the hands-on craft stays yours"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 8,
@@ -256,7 +256,7 @@
   "moat_family": "patient_care",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Physical patient care, licensure and human trust are hard to automate"
+   "AI can help with charting; hands-on care and patient trust stay human"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 9,
@@ -285,7 +285,7 @@
   "moat_family": "patient_care",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Physical patient care, licensure and human trust are hard to automate"
+   "AI can help with charting; hands-on care and patient trust stay human"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 10,
@@ -314,7 +314,7 @@
   "moat_family": "maintenance_repair",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Diagnosing and fixing physical equipment on site resists automation"
+   "AI can help diagnose problems; fixing them still takes skilled hands"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 11,
@@ -343,8 +343,8 @@
   "moat_family": "behavioral_health",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Therapeutic relationships and complex human situations need people",
-   "Requires a license or certification"
+   "AI can help with notes; the therapeutic relationship stays human",
+   "A license or certification adds to your edge"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 12,
@@ -373,7 +373,7 @@
   "moat_family": "construction_field",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Running physical job sites takes coordination, safety judgment and presence"
+   "AI helps with planning; running a job site takes people on the ground"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 13,
@@ -402,7 +402,7 @@
   "moat_family": "public_safety",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Emergency response needs physical presence and judgment under pressure"
+   "Emergency response needs people on the scene making judgment calls"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 14,
@@ -431,7 +431,7 @@
   "moat_family": "skilled_trades",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Hands-on work in varied, unpredictable sites is hard for AI and robots"
+   "AI can help with estimates and scheduling; the hands-on craft stays yours"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 15,
@@ -460,7 +460,7 @@
   "moat_family": "education_childcare",
   "moat_confidence": "high",
   "moat_reasons": [
-   "In-person teaching and childcare center on supervision and relationships"
+   "AI can help with lesson prep; teaching and care are about people"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 16,
@@ -489,7 +489,7 @@
   "moat_family": "personal_services",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Personal, in-person services depend on touch and relationships"
+   "In-person service built on touch and relationships"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 17,
@@ -518,7 +518,7 @@
   "moat_family": "construction_field",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Running physical job sites takes coordination, safety judgment and presence"
+   "AI helps with planning; running a job site takes people on the ground"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 18,
@@ -547,7 +547,7 @@
   "moat_family": "patient_care",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Physical patient care, licensure and human trust are hard to automate"
+   "AI can help with charting; hands-on care and patient trust stay human"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 19,
@@ -576,7 +576,7 @@
   "moat_family": "management",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Leading teams and operations relies on judgment, though reporting is automating"
+   "AI handles reporting; leading people takes judgment"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 20,
@@ -605,7 +605,7 @@
   "moat_family": "transportation",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Driving jobs are physical, but autonomous vehicles are a long-term threat"
+   "Driving is hands-on today, though autonomous vehicles may change it over time"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 21,
@@ -634,8 +634,8 @@
   "moat_family": "customer_service",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Routine support conversations are increasingly handled by AI agents",
-   "Fully remote work is easier to automate or offshore"
+   "AI assistants now handle many routine support requests",
+   "Fully remote tasks are easier to hand to AI or offshore"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 22,
@@ -664,8 +664,8 @@
   "moat_family": "transcription",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Converting speech or documents to text is a core AI strength",
-   "Fully remote work is easier to automate or offshore"
+   "AI turns speech and documents into text in seconds",
+   "Fully remote tasks are easier to hand to AI or offshore"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 23,
@@ -694,7 +694,7 @@
   "moat_family": "legal_support",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Document review and drafting are areas where AI tools are advancing fast"
+   "AI tools are taking on document review and first drafts"
   ],
   "moat_model_version": "v0-rules-2026-12",
   "id": 24,

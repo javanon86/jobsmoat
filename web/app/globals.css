@@ -68,6 +68,7 @@ h1, h2, h3 { line-height: 1.25; }
 }
 .search-button:hover { background: var(--teal-dark); }
 
+.filters-toggle { display: none; }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; min-height: 42px; }
 .filter-bar[aria-busy="true"] { opacity: 0.6; }
 .filter select {
@@ -200,9 +201,23 @@ h1, h2, h3 { line-height: 1.25; }
   .site-header-inner { gap: 20px; }
   .site-nav a:last-child { display: none; }
   .site-main { padding: 0 14px 40px; }
-  .search-headline { font-size: 24px; }
-  .search-tagline { font-size: 15px; }
-  .search-panel { padding: 14px; }
+  /* Mobile follows a simple app-style order: search first, then the headline, then jobs */
+  .search-hero { display: flex; flex-direction: column; padding-top: 14px; }
+  .search-panel { order: -1; padding: 12px; border-radius: 14px; }
+  .search-intro { margin-top: 26px; }
+  .search-headline { font-size: 28px; line-height: 1.2; margin-bottom: 10px; }
+  .search-tagline { font-size: 16px; margin-bottom: 4px; }
+  .search-field input { padding: 13px 0; font-size: 16px; }
+  .filters-toggle {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 14px;
+    font: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink); background: #fff;
+    border: 1.5px solid #c9d0d7; border-radius: 999px; cursor: pointer;
+  }
+  .filters-toggle[aria-expanded="true"] { border-color: var(--teal); background: var(--teal-soft); }
+  .filter-bar { display: none; }
+  .filter-bar.is-open { display: flex; }
+  .filter, .filter select { width: 100%; }
+  .sample-notice { font-size: 13px; padding: 8px 12px; }
   .search-form { flex-direction: column; }
   .search-divider { width: auto; height: 1px; margin: 0 12px; }
   .search-button { padding: 13px; }

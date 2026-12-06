@@ -33,8 +33,8 @@ export default function MoatScorePage() {
           <p>Roles with real human judgment or presence, where some tasks are starting to automate.</p>
         </div>
         <div className="band-card moat-exposed">
-          <strong>0–54 · Exposed</strong>
-          <p>Work built around routine text, data or phone tasks that AI already handles well. Hidden by default.</p>
+          <strong>0–54 · High AI impact</strong>
+          <p>Work built around routine text, data or phone tasks that AI already handles well. These roles are changing fastest, so they're hidden by default.</p>
         </div>
       </div>
 

@@ -45,7 +45,7 @@ export const WORKPLACE_LABEL: Record<string, string> = { onsite: "On-site", remo
 export const BAND_LABEL: Record<string, string> = {
   strong: "Strong moat",
   moderate: "Moderate moat",
-  exposed: "Exposed",
+  exposed: "High AI impact",
 };
 
 export function sourceLabel(source: string): string {
