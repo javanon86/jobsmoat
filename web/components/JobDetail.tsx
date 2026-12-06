@@ -3,6 +3,7 @@ import type { Job } from "@/lib/jobs";
 import { BAND_LABEL, EMPLOYMENT_LABEL, WORKPLACE_LABEL, formatSalary, locationLine, sourceLabel, timeAgo } from "@/lib/format";
 import MoatBadge from "./MoatBadge";
 import ShareButton from "./ShareButton";
+import { trainingKeyword } from "@/lib/training";
 
 type Props = { job: Job; backHref?: string };
 
@@ -95,6 +96,17 @@ export default function JobDetail({ job, backHref }: Props) {
           </div>
           {job.posted_at && <p className="muted fact-note">Posted {timeAgo(job.posted_at)?.toLowerCase()}</p>}
         </section>
+
+        <Link
+          className="train-link"
+          href={`/training?${new URLSearchParams({ q: trainingKeyword(job.title), ...(job.city && job.state ? { l: `${job.city}, ${job.state}` } : {}) })}`}
+        >
+          <span>
+            <strong>Need training for this job?</strong>
+            <span className="muted"> Find local programs and apprenticeships.</span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
 
         {job.description_snippet ? (
           <section className="job-detail-description">

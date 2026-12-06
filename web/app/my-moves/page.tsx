@@ -5,6 +5,8 @@ import JobCard from "@/components/JobCard";
 import MoatBadge from "@/components/MoatBadge";
 import ShareButton from "@/components/ShareButton";
 import SignupForm from "@/components/SignupForm";
+import TrainingList from "@/components/TrainingList";
+import WioaCallout from "@/components/WioaCallout";
 import { findMoves } from "@/lib/jobs";
 import { BAND_LABEL, withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
@@ -60,6 +62,12 @@ export default async function MyMovesPage({ searchParams }: Props) {
   const min = moveThreshold(you.score);
   const { related, others, widened, statewide } = await findMoves(families, l || undefined, min);
   const best = related[0] || others[0];
+  // Training for the two strongest-fit moves; with no mapped moves, train toward the best local job
+  const trainFor = moves.length
+    ? moves.filter((m, i, all) => all.findIndex((x) => x.search === m.search) === i).slice(0, 2)
+    : best
+      ? [{ family: best.moat_family || "", why: "The highest-scoring job near you right now", search: best.title.toLowerCase() }]
+      : [];
   const where = widened || !l ? "across the U.S." : statewide ? `in and around ${l}` : `near ${l}`;
   const shareText = best
     ? `My job: ${you.title} · Moat Score ${you.score}. My best move ${where}: ${best.title} · ${best.moat_score}.`
@@ -125,6 +133,23 @@ export default async function MyMovesPage({ searchParams }: Props) {
           </div>
         )}
       </section>
+
+      {trainFor.length > 0 && (
+        <section className="moves-section">
+          <h2>Training to make the move</h2>
+          <div className="training-grid">
+            {trainFor.map((m) => (
+              <TrainingList key={m.search} keyword={m.search} location={l || undefined} heading={m.search.charAt(0).toUpperCase() + m.search.slice(1)} why={m.why} />
+            ))}
+          </div>
+          <WioaCallout />
+          <p className="muted">
+            <Link className="text-link" href={`/training?${new URLSearchParams({ q: trainFor[0].search, ...(l ? { l } : {}) })}`}>
+              Search more training →
+            </Link>
+          </p>
+        </section>
+      )}
 
       <section className="moves-bottom">
         <div className="moves-share">

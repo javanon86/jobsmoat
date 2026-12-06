@@ -20,6 +20,14 @@ Job search for roles where AI is a complement, not a replacement. Every listing 
 | `web/` | The jobsmoat.com search site (Next.js) |
 | `.github/workflows/` | `collect.yml` runs the collector every 6 hours; `ci.yml` runs the tests |
 
+## Training for high-moat jobs (`/training`)
+
+The training finder lists local programs and apprenticeships for any job. It appears in three places: its own page, the "Check your job" results (training for your top two moves), and a link on every job.
+
+- **Data:** CareerOneStop's free training API, sponsored by the U.S. Department of Labor. Programs on a state's Eligible Training Provider List are marked **"May be free with WIOA,"** because WIOA can pay for them for eligible laid-off and at-risk workers. Those programs are listed first.
+- **Setup:** request API access at careeronestop.org/Developers/WebAPI. Then add `CAREERONESTOP_USER_ID` and `CAREERONESTOP_API_TOKEN` in Vercel. Without them, the site links to CareerOneStop's own training finder instead.
+- **Later revenue:** clicks out to schools are where paid training-lead partnerships plug in, as described in the business plan.
+
 ## Where the jobs come from
 
 | Source | What it is | Cost | Key needed |

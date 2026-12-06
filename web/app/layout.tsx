@@ -40,7 +40,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <a href="https://www.usajobs.gov" target="_blank" rel="noopener noreferrer">
               USAJOBS
             </a>
-            .
+            . Training data from{" "}
+            <a href="https://www.careeronestop.org" target="_blank" rel="noopener noreferrer">
+              CareerOneStop
+            </a>
+            , sponsored by the U.S. Department of Labor.
           </p>
         </footer>
       </body>
