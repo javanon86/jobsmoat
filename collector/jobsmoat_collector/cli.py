@@ -1,0 +1,188 @@
+"""Command line entry point.
+
+  jobsmoat-collect init-db                 create tables (idempotent)
+  jobsmoat-collect sync-boards             copy data/boards.csv into employer_boards
+  jobsmoat-collect run                     run every configured source
+  jobsmoat-collect run --sources ats,email --dry-run --out jobs.json
+  jobsmoat-collect score "Journeyman Electrician"
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from datetime import date
+
+from . import db
+from .config import Settings, load_boards_csv, load_search_terms
+from .models import Job
+from .moat import score_job
+from .normalize import finalize
+from .sources.adzuna import AdzunaSource
+from .sources.ats_boards import ATSBoardsSource
+from .sources.email_alerts import EmailAlertsSource
+from .sources.usajobs import USAJobsSource
+
+log = logging.getLogger("jobsmoat")
+
+ALL_SOURCES = ("usajobs", "adzuna", "ats", "email")
+
+
+def rotate(terms: list[str], limit: int) -> list[str]:
+    """Use a different slice of keywords each day so every term gets covered."""
+    if limit <= 0 or limit >= len(terms):
+        return terms
+    start = (date.today().toordinal() * limit) % len(terms)
+    return (terms + terms)[start:start + limit]
+
+
+def build_sources(settings: Settings, wanted: set[str], conn=None):
+    terms = rotate(load_search_terms(), settings.max_keywords)
+    sources = []
+    if "usajobs" in wanted:
+        if settings.usajobs_api_key and settings.usajobs_email:
+            sources.append(USAJobsSource(settings.usajobs_api_key, settings.usajobs_email, terms))
+        else:
+            log.info("Skipping USAJOBS: set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL")
+    if "adzuna" in wanted:
+        if settings.adzuna_app_id and settings.adzuna_app_key:
+            sources.append(AdzunaSource(settings.adzuna_app_id, settings.adzuna_app_key, terms))
+        else:
+            log.info("Skipping Adzuna: set ADZUNA_APP_ID and ADZUNA_APP_KEY")
+    if "ats" in wanted:
+        boards = {(b.ats, b.token): b for b in load_boards_csv()}
+        if conn is not None:
+            boards.update({(b.ats, b.token): b for b in db.load_boards(conn)})
+        if boards:
+            sources.append(ATSBoardsSource(list(boards.values())))
+        else:
+            log.info("Skipping employer boards: none listed in boards.csv or employer_boards")
+    if "email" in wanted:
+        if settings.email_alerts_enabled and settings.imap_user and settings.imap_password:
+            sources.append(EmailAlertsSource(settings.imap_host, settings.imap_user,
+                                             settings.imap_password, settings.imap_folder))
+        else:
+            log.info("Skipping email alerts: set ALERTS_IMAP_USER and ALERTS_IMAP_PASSWORD")
+    return sources
+
+
+def process(jobs) -> list[Job]:
+    """Normalize + score, and drop duplicates inside one batch."""
+    out: dict[str, Job] = {}
+    for job in jobs:
+        job = score_job(finalize(job))
+        existing = out.get(job.dedupe_key)
+        if existing is None or job.source_priority > existing.source_priority:
+            out[job.dedupe_key] = job
+    return list(out.values())
+
+
+def cmd_run(args, settings: Settings) -> int:
+    wanted = set(args.sources.split(",")) if args.sources else set(ALL_SOURCES)
+    unknown = wanted - set(ALL_SOURCES)
+    if unknown:
+        log.error("Unknown sources: %s (choose from %s)", ", ".join(unknown), ", ".join(ALL_SOURCES))
+        return 2
+
+    conn = None
+    if not args.dry_run:
+        if not settings.database_url:
+            log.error("DATABASE_URL is not set (use --dry-run to test without a database)")
+            return 2
+        conn = db.connect(settings.database_url)
+
+    all_jobs: list[Job] = []
+    failures = 0
+    for source in build_sources(settings, wanted, conn):
+        run_id = db.start_run(conn, source.name) if conn else None
+        fetched = upserted = deactivated = 0
+        try:
+            jobs = process(source.fetch())
+            fetched = len(jobs)
+            if conn:
+                upserted = db.upsert_jobs(conn, jobs)
+                if isinstance(source, ATSBoardsSource):
+                    seen = {j.source_job_id for j in jobs}
+                    deactivated = db.deactivate_missing_from_boards(conn, source.completed_boards, seen)
+                db.finish_run(conn, run_id, fetched, upserted, deactivated)
+            all_jobs.extend(jobs)
+            log.info("%s: %d jobs (%d upserted, %d closed)", source.name, fetched, upserted, deactivated)
+        except Exception as exc:  # keep going with the other sources
+            failures += 1
+            log.exception("%s failed", source.name)
+            if conn:
+                conn.rollback()
+                db.finish_run(conn, run_id, fetched, upserted, deactivated, error=str(exc)[:2000])
+
+    if conn:
+        expired = db.deactivate_expired(conn, settings.job_ttl_days)
+        log.info("Expired %d jobs not seen in %d days", expired, settings.job_ttl_days)
+        conn.close()
+
+    if args.out:
+        with open(args.out, "w") as fh:
+            json.dump([j.to_dict() for j in all_jobs], fh, indent=2, default=str)
+        log.info("Wrote %d jobs to %s", len(all_jobs), args.out)
+    return 1 if failures else 0
+
+
+def cmd_init_db(args, settings: Settings) -> int:
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    with db.connect(settings.database_url) as conn:
+        db.apply_schema(conn)
+    log.info("Schema applied")
+    return 0
+
+
+def cmd_sync_boards(args, settings: Settings) -> int:
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    boards = load_boards_csv()
+    with db.connect(settings.database_url) as conn:
+        count = db.sync_boards(conn, boards)
+    log.info("Synced %d boards", count)
+    return 0
+
+
+def cmd_score(args, settings: Settings) -> int:
+    job = score_job(finalize(Job(source="cli", source_job_id="0", title=args.title, url="-",
+                                 location_text=args.location)))
+    print(f"{job.title}: {job.moat_score} ({job.moat_band}, family={job.moat_family}, confidence={job.moat_confidence})")
+    for reason in job.moat_reasons:
+        print(f"  - {reason}")
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="jobsmoat-collect", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-v", "--verbose", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="collect jobs from every configured source")
+    run.add_argument("--sources", help=f"comma-separated subset of: {', '.join(ALL_SOURCES)}")
+    run.add_argument("--dry-run", action="store_true", help="fetch and score but don't write to the database")
+    run.add_argument("--out", help="also write the scored jobs to this JSON file")
+    run.set_defaults(func=cmd_run)
+
+    sub.add_parser("init-db", help="create database tables").set_defaults(func=cmd_init_db)
+    sub.add_parser("sync-boards", help="load data/boards.csv into the database").set_defaults(func=cmd_sync_boards)
+
+    score = sub.add_parser("score", help="show the Moat Score for a job title")
+    score.add_argument("title")
+    score.add_argument("--location", default=None)
+    score.set_defaults(func=cmd_score)
+
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    return args.func(args, Settings())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

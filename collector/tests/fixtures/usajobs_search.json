@@ -1,0 +1,92 @@
+{
+  "SearchResult": {
+    "SearchResultCount": 2,
+    "SearchResultItems": [
+      {
+        "MatchedObjectId": "812345600",
+        "MatchedObjectDescriptor": {
+          "PositionID": "VA-26-12345",
+          "PositionTitle": "Registered Nurse (Med/Surg)",
+          "PositionURI": "https://www.usajobs.gov/job/812345600",
+          "ApplyURI": [
+            "https://www.usajobs.gov:443/GetJob/ViewDetails/812345600?PostingChannelID="
+          ],
+          "PositionLocationDisplay": "Tampa, Florida",
+          "PositionLocation": [
+            {
+              "LocationName": "Tampa, Florida",
+              "CountryCode": "United States",
+              "CountrySubDivisionCode": "Florida",
+              "CityName": "Tampa, Florida"
+            }
+          ],
+          "OrganizationName": "Veterans Health Administration",
+          "DepartmentName": "Department of Veterans Affairs",
+          "PositionSchedule": [
+            {
+              "Name": "Full-time",
+              "Code": "1"
+            }
+          ],
+          "PositionRemuneration": [
+            {
+              "MinimumRange": "78000",
+              "MaximumRange": "121000",
+              "RateIntervalCode": "PA",
+              "Description": "Per Year"
+            }
+          ],
+          "PublicationStartDate": "2026-12-01T00:00:00.0000",
+          "ApplicationCloseDate": "2026-12-20T23:59:59.9970",
+          "UserArea": {
+            "Details": {
+              "JobSummary": "The Registered Nurse provides direct patient care on a medical-surgical unit.",
+              "RemoteIndicator": false
+            }
+          }
+        }
+      },
+      {
+        "MatchedObjectId": "812345601",
+        "MatchedObjectDescriptor": {
+          "PositionID": "IRS-26-555",
+          "PositionTitle": "Contact Representative",
+          "PositionURI": "https://www.usajobs.gov/job/812345601",
+          "PositionLocationDisplay": "Multiple Locations",
+          "PositionLocation": [
+            {
+              "LocationName": "Ogden, Utah",
+              "CountrySubDivisionCode": "Utah",
+              "CityName": "Ogden, Utah"
+            },
+            {
+              "LocationName": "Austin, Texas",
+              "CountrySubDivisionCode": "Texas",
+              "CityName": "Austin, Texas"
+            }
+          ],
+          "OrganizationName": "Internal Revenue Service",
+          "PositionSchedule": [
+            {
+              "Name": "Full-time"
+            }
+          ],
+          "PositionRemuneration": [
+            {
+              "MinimumRange": "22.50",
+              "MaximumRange": "29.00",
+              "RateIntervalCode": "PH"
+            }
+          ],
+          "PublicationStartDate": "2026-12-02T00:00:00.0000",
+          "UserArea": {
+            "Details": {
+              "JobSummary": "Answer taxpayer questions by phone.",
+              "RemoteIndicator": true
+            }
+          }
+        }
+      }
+    ]
+  }
+}

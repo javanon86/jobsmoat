@@ -1,0 +1,162 @@
+"""Postgres writes: upserts, run logging, deactivating stale jobs."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Iterable, Optional
+
+import psycopg
+
+from .models import Job
+from .sources.ats_boards import Board
+
+log = logging.getLogger(__name__)
+
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
+
+COLUMNS = (
+    "dedupe_key", "source", "source_job_id", "source_priority", "title", "company", "location_text",
+    "city", "state", "country", "workplace_type", "employment_type", "salary_min", "salary_max",
+    "salary_period", "salary_currency", "url", "description_snippet", "posted_at",
+    "moat_score", "moat_band", "moat_family", "moat_confidence", "moat_reasons", "moat_model_version",
+)
+# Fields a higher- or equal-priority source may overwrite on an existing job
+OVERWRITABLE = [c for c in COLUMNS if c not in ("dedupe_key",)]
+
+_set_clause = ",\n        ".join(
+    f"{c} = case when excluded.source_priority >= jobs.source_priority "
+    f"then coalesce(excluded.{c}, jobs.{c}) else jobs.{c} end"
+    for c in OVERWRITABLE
+)
+
+UPSERT_SQL = f"""
+insert into jobs ({", ".join(COLUMNS)})
+values ({", ".join("%(" + c + ")s" for c in COLUMNS)})
+on conflict (dedupe_key) do update set
+        {_set_clause},
+        last_seen_at = now(),
+        is_active = true
+"""
+
+
+def connect(database_url: str) -> psycopg.Connection:
+    # prepare_threshold=None keeps this compatible with Supabase's transaction pooler
+    return psycopg.connect(database_url, prepare_threshold=None, autocommit=False)
+
+
+def apply_schema(conn: psycopg.Connection, path: Path = SCHEMA_PATH) -> None:
+    conn.execute(path.read_text())
+    conn.commit()
+
+
+def _row(job: Job) -> dict:
+    return {
+        "dedupe_key": job.dedupe_key,
+        "source": job.source,
+        "source_job_id": job.source_job_id,
+        "source_priority": job.source_priority,
+        "title": job.title,
+        "company": job.company,
+        "location_text": job.location_text,
+        "city": job.city,
+        "state": job.state,
+        "country": job.country,
+        "workplace_type": job.workplace_type,
+        "employment_type": job.employment_type,
+        "salary_min": job.salary_min,
+        "salary_max": job.salary_max,
+        "salary_period": job.salary_period,
+        "salary_currency": job.salary_currency,
+        "url": job.url,
+        "description_snippet": job.description_snippet,
+        "posted_at": job.posted_at,
+        "moat_score": job.moat_score,
+        "moat_band": job.moat_band,
+        "moat_family": job.moat_family,
+        "moat_confidence": job.moat_confidence,
+        "moat_reasons": job.moat_reasons,
+        "moat_model_version": job.moat_model_version,
+    }
+
+
+def upsert_jobs(conn: psycopg.Connection, jobs: Iterable[Job]) -> int:
+    rows = [_row(j) for j in jobs]
+    if not rows:
+        return 0
+    with conn.cursor() as cur:
+        # A (source, source_job_id) pair can collide with a row stored under an older
+        # dedupe_key (e.g. the employer renamed the role). Update that row's key first.
+        for r in rows:
+            cur.execute(
+                "update jobs set dedupe_key = %(dedupe_key)s "
+                "where source = %(source)s and source_job_id = %(source_job_id)s "
+                "and dedupe_key <> %(dedupe_key)s "
+                "and not exists (select 1 from jobs j2 where j2.dedupe_key = %(dedupe_key)s)",
+                r,
+            )
+        cur.executemany(UPSERT_SQL, rows)
+    conn.commit()
+    return len(rows)
+
+
+def start_run(conn: psycopg.Connection, source: str) -> int:
+    run_id = conn.execute("insert into ingestion_runs (source) values (%s) returning id", (source,)).fetchone()[0]
+    conn.commit()
+    return run_id
+
+
+def finish_run(conn: psycopg.Connection, run_id: int, fetched: int, upserted: int,
+               deactivated: int = 0, error: Optional[str] = None) -> None:
+    conn.execute(
+        "update ingestion_runs set finished_at = now(), fetched = %s, upserted = %s, "
+        "deactivated = %s, error = %s where id = %s",
+        (fetched, upserted, deactivated, error, run_id),
+    )
+    conn.commit()
+
+
+def deactivate_missing_from_boards(conn: psycopg.Connection, boards: list[Board],
+                                   seen_ids: set[str]) -> int:
+    """Board fetches are complete, so a job missing from a board's response has closed."""
+    total = 0
+    for board in boards:
+        prefix = f"{board.token}:"
+        cur = conn.execute(
+            "select id, source_job_id from jobs where source = %s and is_active "
+            "and source_job_id like %s",
+            (board.ats, prefix + "%"),
+        )
+        stale = [row[0] for row in cur.fetchall() if row[1] not in seen_ids]
+        if stale:
+            conn.execute("update jobs set is_active = false where id = any(%s)", (stale,))
+            total += len(stale)
+    conn.commit()
+    return total
+
+
+def deactivate_expired(conn: psycopg.Connection, ttl_days: int) -> int:
+    cur = conn.execute(
+        "update jobs set is_active = false where is_active and last_seen_at < now() - make_interval(days => %s)",
+        (ttl_days,),
+    )
+    conn.commit()
+    return cur.rowcount or 0
+
+
+def load_boards(conn: psycopg.Connection) -> list[Board]:
+    rows = conn.execute(
+        "select ats, board_token, company_name from employer_boards where enabled order by ats, board_token"
+    ).fetchall()
+    return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]
+
+
+def sync_boards(conn: psycopg.Connection, boards: list[Board]) -> int:
+    with conn.cursor() as cur:
+        cur.executemany(
+            "insert into employer_boards (ats, board_token, company_name) values (%s, %s, %s) "
+            "on conflict (ats, board_token) do update set company_name = excluded.company_name, enabled = true",
+            [(b.ats, b.token, b.company_name) for b in boards],
+        )
+    conn.commit()
+    return len(boards)

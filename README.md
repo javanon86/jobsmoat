@@ -1,0 +1,137 @@
+# JobsMoat
+
+Job search for work AI can't take. Every listing gets a **Moat Score** (0–100) for how resistant it is to AI disruption.
+
+```
+ USAJOBS API ─┐
+ Adzuna API ──┤                                   ┌───────────────┐      ┌──────────────────┐
+ Greenhouse ──┼─► collector (Python, every 6h) ──►│ Supabase      │ ───► │ jobsmoat.com     │
+ Lever ───────┤   normalize → dedupe → Moat Score │ Postgres      │      │ Next.js on Vercel│
+ Ashby ───────┤                                   └───────────────┘      └──────────────────┘
+ Alert emails ┘   (GitHub Actions)
+```
+
+| Folder | What it is |
+| --- | --- |
+| `collector/` | Python package that fetches jobs, scores them and loads them into Postgres |
+| `db/schema.sql` | Database tables, search index and read-only access rules for the website |
+| `web/` | The jobsmoat.com search site (Next.js) |
+| `.github/workflows/` | `collect.yml` runs the collector every 6 hours; `ci.yml` runs the tests |
+
+## Where the jobs come from
+
+| Source | What it is | Cost | Key needed |
+| --- | --- | --- | --- |
+| USAJOBS | Official federal jobs API, built for third-party job sites | Free | Yes |
+| Adzuna | Job aggregator API; listings must link through Adzuna and credit it (the site footer does) | Free tier | Yes |
+| Greenhouse, Lever, Ashby | Public job-board APIs that power companies' own careers pages | Free | No — add companies to `collector/jobsmoat_collector/data/boards.csv` |
+| Job-alert emails | Alerts from Indeed, LinkedIn, Glassdoor, ZipRecruiter, Monster and SimplyHired, read from a dedicated inbox | Free | Gmail app password |
+
+**About alert emails.** Indeed, LinkedIn and similar sites forbid automated collection and reuse of their listings in their terms. To keep exposure low, the email reader stores only the title, company, location, any salary line and a clean link back to the original posting. It never stores descriptions, and every job sends people to the source site to apply. You can turn it off anytime by setting the repository variable `EMAIL_ALERTS_ENABLED` to `false`. Talk to a lawyer before relying on this source at scale.
+
+## The Moat Score (v0)
+
+`collector/jobsmoat_collector/moat/score.py` matches each job title to one of ~30 occupation families with a hand-set base score. It then adds points for licensed and senior roles and subtracts points for entry-level and fully remote work.
+
+- **75–100** strong moat · **55–74** moderate · **0–54** exposed (hidden on the site by default)
+- These base scores are starting points, not research results. The O*NET task-level JobsMoat Index replaces this module later, using the same `score_job()` function.
+
+Try it: `python -m jobsmoat_collector score "Journeyman Electrician"`
+
+---
+
+## Setup (about an hour, all free tiers)
+
+### 1. Database — Supabase
+1. Create a project at [supabase.com](https://supabase.com) and save the database password.
+2. Open **SQL Editor**, paste the contents of `db/schema.sql` and run it.
+3. Collect three values:
+   - **Project Settings → Database → Connection string → Session pooler** → this is `DATABASE_URL`. Use the pooler, not the direct connection: GitHub's servers can't reach the direct one.
+   - **Project Settings → API** → Project URL (`SUPABASE_URL`) and the `anon` public key (`SUPABASE_ANON_KEY`).
+
+### 2. API keys
+- USAJOBS: request a key at [developer.usajobs.gov](https://developer.usajobs.gov/apirequest/). Use the same email for `USAJOBS_USER_AGENT_EMAIL`.
+- Adzuna: register at [developer.adzuna.com](https://developer.adzuna.com/) for an app ID and key.
+
+### 3. Job-alert inbox — Gmail
+1. Create a new Gmail account just for this, e.g. `jobsmoat.alerts@gmail.com`.
+2. Turn on **2-Step Verification**, then create an **App Password** (Google Account → Security). That's `ALERTS_IMAP_PASSWORD`.
+3. Sign up for job alerts on each site with that address. Use durable-job keywords (`collector/jobsmoat_collector/data/search_terms.txt` has a list) and a broad location such as "United States", or set up alerts for your target cities.
+4. Forward one real alert from each site to yourself and save it as `.eml` into `collector/tests/fixtures/`. The parsers were built from sample layouts, so check them against real emails (see *Checking email parsers* below).
+
+### 4. GitHub secrets
+In the repo, go to **Settings → Secrets and variables → Actions → New repository secret** and add:
+
+`DATABASE_URL`, `USAJOBS_API_KEY`, `USAJOBS_USER_AGENT_EMAIL`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ALERTS_IMAP_USER`, `ALERTS_IMAP_PASSWORD`
+
+Any source without its secrets is skipped, so you can add them one at a time. Then open **Actions → Collect jobs → Run workflow** to test a run. After that it runs every 6 hours on its own.
+
+### 5. Website — Vercel
+1. At [vercel.com](https://vercel.com), click **Add New → Project** and import this repo.
+2. Set **Root Directory** to `web`.
+3. Add environment variables `SUPABASE_URL` and `SUPABASE_ANON_KEY`, then deploy.
+4. Without these variables, the site runs in preview mode with sample jobs.
+
+### 6. Domain — GoDaddy → Vercel
+1. In Vercel, go to **Project → Settings → Domains** and add `jobsmoat.com` and `www.jobsmoat.com`.
+2. Vercel shows the DNS records to create, usually an **A** record for `@` and a **CNAME** for `www`.
+3. In GoDaddy, go to **My Products → jobsmoat.com → DNS**. Remove the parking records for `@` and `www`, then add the records Vercel showed you.
+4. DNS changes can take up to a few hours to take effect. Vercel sets up HTTPS automatically.
+
+---
+
+## Running locally
+
+```bash
+# collector
+cd collector
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+cp ../.env.example .env              # fill in what you have
+python -m jobsmoat_collector init-db
+python -m jobsmoat_collector run --dry-run --out jobs.json   # fetch + score, no database writes
+python -m jobsmoat_collector run                             # load into the database
+pytest -q                                                    # tests (set TEST_DATABASE_URL to include DB tests)
+
+# website
+cd ../web
+npm install
+npm run dev                          # http://localhost:3000 (sample data unless SUPABASE_* are set)
+```
+
+Useful flags: `run --sources ats,email` runs a subset, and `-v` shows debug logs.
+
+## Adding employers
+
+Add rows to `collector/jobsmoat_collector/data/boards.csv`:
+
+```
+ats,token,company_name,enabled
+greenhouse,acmehealth,Acme Health,true
+```
+
+The token is the slug from the careers URL: `boards.greenhouse.io/<token>`, `jobs.lever.co/<token>` or `jobs.ashbyhq.com/<token>`. The CSV is read on every run. `python -m jobsmoat_collector sync-boards` also copies the list into the `employer_boards` table. Favor employers with lots of durable roles: hospital systems, utilities, construction firms, HVAC/plumbing/electrical service companies, home health agencies and veterinary groups.
+
+## Checking email parsers
+
+```bash
+cd collector
+python - <<'EOF'
+import email
+from email.policy import default
+from jobsmoat_collector.sources.email_alerts import parse_email_message
+msg = email.message_from_bytes(open("tests/fixtures/YOUR_FILE.eml", "rb").read(), policy=default)
+for j in parse_email_message(msg):
+    print(j.title, "|", j.company, "|", j.location_text, "|", j.url)
+EOF
+```
+
+If titles are right but company or location is wrong, adjust `_JUNK_LINES` or `looks_like_location()` in `email_alerts.py` and add a test like `test_indeed_alert`.
+
+## How jobs stay fresh
+
+- Each run updates `last_seen_at` on every job it sees again.
+- A job missing from an employer's board on the next run is closed right away.
+- Any job not seen for `JOB_TTL_DAYS` (default 21) is hidden.
+- The same job from two sources is merged by title, company and location. The more reliable source wins: employer boards and USAJOBS first, then Adzuna, then alert emails.
+- `ingestion_runs` logs every run with counts and errors.

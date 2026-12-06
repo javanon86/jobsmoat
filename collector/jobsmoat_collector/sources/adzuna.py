@@ -1,0 +1,85 @@
+"""Adzuna job search API (free tier; register at developer.adzuna.com).
+
+Adzuna's terms require linking to listings through redirect_url and showing
+"Jobs by Adzuna" attribution — the website footer does this.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Iterable, Optional
+
+from ..models import Job
+from ..normalize import clean_text, html_to_snippet, normalize_employment, parse_datetime, to_number, US_STATES
+from .base import Source, get_json, make_session
+
+log = logging.getLogger(__name__)
+
+API_URL = "https://api.adzuna.com/v1/api/jobs/{country}/search/{page}"
+
+
+def parse_result(r: dict) -> Optional[Job]:
+    title = r.get("title")
+    url = r.get("redirect_url")
+    if not title or not url:
+        return None
+    location = r.get("location") or {}
+    area = location.get("area") or []  # e.g. ["US", "Texas", "Travis County", "Austin"]
+    state = None
+    if len(area) >= 2:
+        state = US_STATES.get(str(area[1]).lower())
+    city = area[-1] if len(area) >= 3 else None
+
+    return Job(
+        source="adzuna",
+        source_job_id=str(r.get("id")),
+        title=title,
+        url=url,
+        company=(r.get("company") or {}).get("display_name"),
+        location_text=location.get("display_name"),
+        city=clean_text(city),
+        state=state,
+        country="US",
+        employment_type=normalize_employment(r.get("contract_time") or r.get("contract_type")),
+        # Adzuna marks estimated salaries; only keep real ones
+        salary_min=None if str(r.get("salary_is_predicted")) == "1" else to_number(r.get("salary_min")),
+        salary_max=None if str(r.get("salary_is_predicted")) == "1" else to_number(r.get("salary_max")),
+        salary_period="year" if r.get("salary_min") and str(r.get("salary_is_predicted")) != "1" else None,
+        description_snippet=html_to_snippet(r.get("description")),
+        posted_at=parse_datetime(r.get("created")),
+    )
+
+
+class AdzunaSource(Source):
+    name = "adzuna"
+
+    def __init__(self, app_id: str, app_key: str, keywords: list[str], country: str = "us",
+                 results_per_page: int = 50, max_pages: int = 3, max_days_old: int = 14):
+        self.app_id = app_id
+        self.app_key = app_key
+        self.keywords = keywords
+        self.country = country
+        self.results_per_page = results_per_page
+        self.max_pages = max_pages
+        self.max_days_old = max_days_old
+        self.session = make_session()
+
+    def fetch(self) -> Iterable[Job]:
+        for keyword in self.keywords:
+            for page in range(1, self.max_pages + 1):
+                data = get_json(self.session, API_URL.format(country=self.country, page=page), params={
+                    "app_id": self.app_id,
+                    "app_key": self.app_key,
+                    "results_per_page": self.results_per_page,
+                    "what_phrase": keyword,
+                    "max_days_old": self.max_days_old,
+                    "sort_by": "date",
+                    "content-type": "application/json",
+                }, pause=1.0)
+                results = (data or {}).get("results") or []
+                for r in results:
+                    job = parse_result(r)
+                    if job:
+                        yield job
+                if len(results) < self.results_per_page:
+                    break

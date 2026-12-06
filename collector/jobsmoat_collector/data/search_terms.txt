@@ -1,0 +1,64 @@
+# Keywords sent to USAJOBS and Adzuna. One per line; '#' starts a comment.
+# These target occupations with strong or moderate Moat Scores, so the APIs return
+# mostly durable jobs. Every job is still scored after it arrives.
+# MAX_KEYWORDS_PER_RUN limits how many are used per run (rotates daily).
+
+# Skilled trades
+electrician
+plumber
+hvac technician
+welder
+carpenter
+lineman
+elevator mechanic
+pipefitter
+millwright
+roofer
+
+# Maintenance & repair
+maintenance technician
+diesel mechanic
+automotive technician
+field service technician
+wind turbine technician
+aircraft mechanic
+
+# Healthcare (hands-on)
+registered nurse
+licensed practical nurse
+certified nursing assistant
+paramedic
+respiratory therapist
+physical therapist
+occupational therapist
+dental hygienist
+surgical technologist
+home health aide
+nurse practitioner
+physician assistant
+
+# Public safety
+firefighter
+police officer
+corrections officer
+
+# Construction & field
+construction superintendent
+construction foreman
+heavy equipment operator
+crane operator
+
+# Counseling, education & care
+social worker
+mental health counselor
+special education teacher
+preschool teacher
+
+# Personal services
+veterinary technician
+hairstylist
+massage therapist
+
+# Outdoor
+arborist
+landscaper

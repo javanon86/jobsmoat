@@ -1,0 +1,10 @@
+# Employer job boards to poll. Lines starting with '#' are ignored.
+# ats: greenhouse | lever | ashby
+# token: the slug from the company's careers URL
+#   boards.greenhouse.io/<token>   jobs.lever.co/<token>   jobs.ashbyhq.com/<token>
+# Favor employers with many durable roles: hospitals, utilities, construction,
+# HVAC/plumbing/electrical service companies, home health, veterinary groups.
+# Check each URL in a browser before adding it. Run `jobsmoat-collect sync-boards`
+# afterwards to copy this list into the employer_boards table.
+ats,token,company_name,enabled
+# greenhouse,exampleco,Example Co,true

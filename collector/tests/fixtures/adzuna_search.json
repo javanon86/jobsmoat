@@ -1,0 +1,50 @@
+{
+  "count": 2,
+  "results": [
+    {
+      "id": "5007001",
+      "title": "Journeyman Electrician",
+      "redirect_url": "https://www.adzuna.com/land/ad/5007001?se=x",
+      "company": {
+        "display_name": "Brightline Electric LLC"
+      },
+      "location": {
+        "display_name": "Columbus, Franklin County",
+        "area": [
+          "US",
+          "Ohio",
+          "Franklin County",
+          "Columbus"
+        ]
+      },
+      "contract_time": "full_time",
+      "salary_min": 62000,
+      "salary_max": 85000,
+      "salary_is_predicted": "0",
+      "description": "Install and maintain <strong>commercial</strong> electrical systems...",
+      "created": "2026-12-03T14:05:00Z",
+      "category": {
+        "label": "Trade & Construction Jobs"
+      }
+    },
+    {
+      "id": "5007002",
+      "title": "Customer Service Representative - Remote",
+      "redirect_url": "https://www.adzuna.com/land/ad/5007002",
+      "company": {
+        "display_name": "Acme Insurance"
+      },
+      "location": {
+        "display_name": "US",
+        "area": [
+          "US"
+        ]
+      },
+      "salary_min": 38000,
+      "salary_max": 38000,
+      "salary_is_predicted": "1",
+      "description": "Handle inbound calls.",
+      "created": "2026-12-02T09:00:00Z"
+    }
+  ]
+}

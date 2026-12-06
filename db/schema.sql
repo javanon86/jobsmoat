@@ -1,0 +1,112 @@
+-- JobsMoat database schema (PostgreSQL 15+ / Supabase)
+-- Run once in the Supabase SQL editor, or: psql "$DATABASE_URL" -f db/schema.sql
+-- Safe to re-run: every statement is idempotent.
+
+-- ---------------------------------------------------------------------------
+-- jobs: one row per unique posting, merged across sources by dedupe_key
+-- ---------------------------------------------------------------------------
+create table if not exists jobs (
+    id                  bigserial primary key,
+    dedupe_key          text        not null unique,   -- hash of title|company|location
+    source              text        not null,          -- usajobs | adzuna | greenhouse | lever | ashby | email:indeed ...
+    source_job_id       text        not null,
+    source_priority     smallint    not null default 1, -- higher wins when two sources hold the same job
+
+    title               text        not null,
+    company             text,
+    location_text       text,
+    city                text,
+    state               text,
+    country             text        default 'US',
+    workplace_type      text        check (workplace_type in ('onsite', 'remote', 'hybrid')),
+    employment_type     text,       -- full_time | part_time | contract | temporary | internship
+
+    salary_min          numeric,
+    salary_max          numeric,
+    salary_period       text        check (salary_period in ('hour', 'day', 'week', 'month', 'year')),
+    salary_currency     text        default 'USD',
+
+    url                 text        not null,          -- link out to the original posting / apply page
+    description_snippet text,       -- only stored for sources whose terms allow it (never for email alerts)
+
+    posted_at           timestamptz,
+    first_seen_at       timestamptz not null default now(),
+    last_seen_at        timestamptz not null default now(),
+    is_active           boolean     not null default true,
+
+    -- Moat Score (0-100, higher = more resistant to AI disruption)
+    moat_score          smallint    check (moat_score between 0 and 100),
+    moat_band           text,       -- strong | moderate | exposed
+    moat_family         text,       -- occupation family the scorer matched
+    moat_confidence     text,       -- high | low
+    moat_reasons        text[],
+    moat_model_version  text,
+
+    search_tsv          tsvector generated always as (
+        setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
+        setweight(to_tsvector('english', coalesce(company, '')), 'B') ||
+        setweight(to_tsvector('english', coalesce(location_text, '')), 'C')
+    ) stored
+);
+
+create index if not exists jobs_source_job_idx    on jobs (source, source_job_id);
+create index if not exists jobs_active_posted_idx on jobs (is_active, posted_at desc);
+create index if not exists jobs_moat_idx          on jobs (is_active, moat_score desc);
+create index if not exists jobs_state_idx         on jobs (state);
+create index if not exists jobs_search_idx        on jobs using gin (search_tsv);
+
+-- ---------------------------------------------------------------------------
+-- employer_boards: companies whose public ATS job boards we poll
+-- ---------------------------------------------------------------------------
+create table if not exists employer_boards (
+    id           bigserial primary key,
+    ats          text not null check (ats in ('greenhouse', 'lever', 'ashby')),
+    board_token  text not null,          -- e.g. the "acme" in boards.greenhouse.io/acme
+    company_name text not null,
+    enabled      boolean not null default true,
+    notes        text,
+    unique (ats, board_token)
+);
+
+-- ---------------------------------------------------------------------------
+-- ingestion_runs: one row per source per collector run (for monitoring)
+-- ---------------------------------------------------------------------------
+create table if not exists ingestion_runs (
+    id           bigserial primary key,
+    source       text not null,
+    started_at   timestamptz not null default now(),
+    finished_at  timestamptz,
+    fetched      integer default 0,
+    upserted     integer default 0,
+    deactivated  integer default 0,
+    error        text
+);
+
+-- ---------------------------------------------------------------------------
+-- occupations: placeholder for the O*NET-based JobsMoat Index (v1)
+-- ---------------------------------------------------------------------------
+create table if not exists occupations (
+    soc_code     text primary key,       -- e.g. 47-2111 (Electricians)
+    title        text not null,
+    moat_score   smallint check (moat_score between 0 and 100),
+    confidence   numeric,
+    rationale    text,
+    updated_at   timestamptz default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Row-level security: the public website may read active jobs only.
+-- The collector connects as the database owner and bypasses RLS.
+-- ---------------------------------------------------------------------------
+alter table jobs            enable row level security;
+alter table employer_boards enable row level security;
+alter table ingestion_runs  enable row level security;
+alter table occupations     enable row level security;
+
+drop policy if exists "public can read active jobs" on jobs;
+create policy "public can read active jobs" on jobs
+    for select using (is_active);
+
+drop policy if exists "public can read occupations" on occupations;
+create policy "public can read occupations" on occupations
+    for select using (true);

@@ -1,0 +1,45 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "f00d-1",
+      "title": "Physical Therapist",
+      "location": "Boston, MA",
+      "department": "Clinical",
+      "isRemote": false,
+      "workplaceType": "OnSite",
+      "employmentType": "FullTime",
+      "isListed": true,
+      "publishedAt": "2026-11-30T12:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/motionpt/f00d-1",
+      "applyUrl": "https://jobs.ashbyhq.com/motionpt/f00d-1/application",
+      "address": {
+        "postalAddress": {
+          "addressLocality": "Boston",
+          "addressRegion": "MA",
+          "addressCountry": "United States"
+        }
+      },
+      "descriptionPlain": "Treat outpatient orthopedic patients.",
+      "compensation": {
+        "compensationTierSummary": "$85K \u2013 $105K",
+        "summaryComponents": [
+          {
+            "compensationType": "Salary",
+            "interval": "1 YEAR",
+            "currencyCode": "USD",
+            "minValue": 85000,
+            "maxValue": 105000
+          }
+        ]
+      }
+    },
+    {
+      "id": "f00d-2",
+      "title": "Hidden Role",
+      "location": "Boston, MA",
+      "isListed": false,
+      "jobUrl": "https://jobs.ashbyhq.com/motionpt/f00d-2"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "a1b2",
+    "text": "Licensed Plumber",
+    "hostedUrl": "https://jobs.lever.co/pipeworks/a1b2",
+    "categories": {
+      "location": "Phoenix, AZ",
+      "commitment": "Full-time",
+      "team": "Field"
+    },
+    "workplaceType": "onsite",
+    "createdAt": 1764950400000,
+    "salaryRange": {
+      "min": 30,
+      "max": 45,
+      "currency": "USD",
+      "interval": "per-hour-wage"
+    },
+    "descriptionPlain": "Residential and light commercial plumbing service."
+  }
+]

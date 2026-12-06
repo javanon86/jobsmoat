@@ -1,0 +1,188 @@
+"""Cleaning helpers shared by every source: text, locations, salaries, dedupe keys."""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import re
+from datetime import datetime, timezone
+from typing import Optional
+
+from bs4 import BeautifulSoup
+
+from .models import Job
+
+US_STATES = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "district of columbia": "DC",
+    "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL",
+    "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA",
+    "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI", "minnesota": "MN",
+    "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+    "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK", "oregon": "OR",
+    "pennsylvania": "PA", "rhode island": "RI", "south carolina": "SC", "south dakota": "SD",
+    "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT", "virginia": "VA",
+    "washington": "WA", "west virginia": "WV", "wisconsin": "WI", "wyoming": "WY",
+    "puerto rico": "PR",
+}
+STATE_CODES = set(US_STATES.values())
+
+_WS = re.compile(r"\s+")
+_COMPANY_SUFFIX = re.compile(r"\b(inc|llc|l\.l\.c|corp|corporation|co|company|ltd|plc|lp|llp)\b\.?", re.I)
+_NON_ALNUM = re.compile(r"[^a-z0-9 ]+")
+
+
+def clean_text(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    value = html.unescape(str(value))
+    value = _WS.sub(" ", value).strip()
+    return value or None
+
+
+def html_to_snippet(raw_html: Optional[str], limit: int = 280) -> Optional[str]:
+    """Turn an HTML description into a short plain-text snippet."""
+    if not raw_html:
+        return None
+    # Some APIs (Greenhouse) return HTML that is itself HTML-escaped.
+    text = BeautifulSoup(html.unescape(raw_html), "html.parser").get_text(" ")
+    text = clean_text(text)
+    if not text:
+        return None
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0]
+    return cut.rstrip(",.;:") + "…"
+
+
+def parse_location(text: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Best-effort split of a location string into (city, state, country)."""
+    text = clean_text(text)
+    if not text:
+        return None, None, None
+    lowered = text.lower()
+    if lowered in {"remote", "anywhere", "united states", "usa", "us", "remote - us", "remote, us",
+                   "remote (us)", "remote - united states", "remote, united states"}:
+        return None, None, "US"
+
+    # Drop ZIP codes and parenthetical notes: "New York, NY 10001 (Hybrid)"
+    text = re.sub(r"\(.*?\)", "", text)
+    text = re.sub(r"\b\d{5}(-\d{4})?\b", "", text)
+    parts = [p.strip() for p in re.split(r"[,|/·]|\s+-\s+", text) if p.strip()]
+    parts = [p for p in parts if p.lower() not in {"remote", "hybrid", "on-site", "onsite"}]
+
+    country = "US"
+    if parts and parts[-1].lower() in {"united states", "usa", "us", "united states of america"}:
+        parts = parts[:-1]
+
+    city = state = None
+    # Two-letter codes first, so "New York, NY" reads as city + state
+    for i, part in enumerate(parts):
+        if len(part) == 2 and part.upper() in STATE_CODES:
+            state = part.upper()
+            city = parts[i - 1] if i > 0 else None
+            break
+    if state is None:
+        for i, part in enumerate(parts):
+            if part.lower() in US_STATES and (i > 0 or len(parts) == 1):
+                state = US_STATES[part.lower()]
+                city = parts[i - 1] if i > 0 else None
+                break
+    if state is None and parts:
+        # Not a recognizable US location (could be another country)
+        if len(parts) >= 2 and parts[-1].lower() not in US_STATES:
+            country = parts[-1]
+            city = parts[0]
+        else:
+            city = parts[0]
+    return clean_text(city), state, country
+
+
+def detect_workplace(*texts: Optional[str]) -> Optional[str]:
+    blob = " ".join(t for t in texts if t).lower()
+    if not blob:
+        return None
+    if "hybrid" in blob:
+        return "hybrid"
+    if re.search(r"\bremote\b|work from home|\bwfh\b|telework", blob):
+        return "remote"
+    return None
+
+
+def normalize_employment(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    v = value.lower().replace("-", "").replace("_", "").replace(" ", "")
+    if "fulltime" in v or v == "permanent":
+        return "full_time"
+    if "parttime" in v:
+        return "part_time"
+    if "contract" in v or "contractor" in v:
+        return "contract"
+    if "temp" in v or "seasonal" in v:
+        return "temporary"
+    if "intern" in v:
+        return "internship"
+    return None
+
+
+def _norm_token(value: Optional[str], drop_suffix: bool = False) -> str:
+    if not value:
+        return ""
+    v = value.lower()
+    if drop_suffix:
+        v = _COMPANY_SUFFIX.sub(" ", v)
+    v = _NON_ALNUM.sub(" ", v)
+    return _WS.sub(" ", v).strip()
+
+
+def make_dedupe_key(title: str, company: Optional[str], city: Optional[str],
+                    state: Optional[str], location_text: Optional[str]) -> str:
+    where = f"{_norm_token(city)} {_norm_token(state)}".strip() or _norm_token(location_text)
+    basis = "|".join([_norm_token(title), _norm_token(company, drop_suffix=True), where])
+    return hashlib.sha1(basis.encode("utf-8")).hexdigest()
+
+
+def parse_datetime(value) -> Optional[datetime]:
+    """Accept ISO strings, epoch seconds or epoch milliseconds."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, (int, float)):
+        seconds = value / 1000 if value > 10_000_000_000 else value
+        return datetime.fromtimestamp(seconds, tz=timezone.utc)
+    text = str(value).strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def to_number(value) -> Optional[float]:
+    if value in (None, ""):
+        return None
+    try:
+        number = float(str(value).replace(",", "").replace("$", ""))
+    except ValueError:
+        return None
+    return number if number > 0 else None
+
+
+def finalize(job: Job) -> Job:
+    """Clean every field and compute derived ones. Call on every job before scoring."""
+    job.title = clean_text(job.title) or "Untitled role"
+    job.company = clean_text(job.company)
+    job.location_text = clean_text(job.location_text)
+    if not (job.city or job.state):
+        job.city, job.state, country = parse_location(job.location_text)
+        job.country = job.country or country
+    job.workplace_type = job.workplace_type or detect_workplace(job.location_text, job.title)
+    if job.workplace_type is None and (job.city or job.state):
+        job.workplace_type = "onsite"
+    if job.salary_min and job.salary_max and job.salary_min > job.salary_max:
+        job.salary_min, job.salary_max = job.salary_max, job.salary_min
+    job.dedupe_key = make_dedupe_key(job.title, job.company, job.city, job.state, job.location_text)
+    return job

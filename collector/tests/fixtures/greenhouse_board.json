@@ -1,0 +1,29 @@
+{
+  "jobs": [
+    {
+      "id": 7001,
+      "title": "HVAC Service Technician",
+      "absolute_url": "https://boards.greenhouse.io/coolair/jobs/7001",
+      "location": {
+        "name": "Denver, CO"
+      },
+      "updated_at": "2026-12-01T10:00:00-05:00",
+      "first_published": "2026-11-28T10:00:00-05:00",
+      "company_name": "CoolAir Mechanical",
+      "content": "&lt;p&gt;Diagnose and repair &lt;strong&gt;residential HVAC&lt;/strong&gt; systems.&lt;/p&gt;"
+    },
+    {
+      "id": 7002,
+      "title": "Senior Data Analyst",
+      "absolute_url": "https://boards.greenhouse.io/coolair/jobs/7002",
+      "location": {
+        "name": "Remote - US"
+      },
+      "updated_at": "2026-12-01T10:00:00-05:00",
+      "content": ""
+    }
+  ],
+  "meta": {
+    "total": 2
+  }
+}
