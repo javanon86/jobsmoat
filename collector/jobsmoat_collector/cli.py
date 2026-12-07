@@ -16,7 +16,7 @@ import argparse
 import json
 import logging
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import db
@@ -52,7 +52,14 @@ def build_sources(settings: Settings, wanted: set[str], conn=None):
             log.info("Skipping USAJOBS: set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL")
     if "adzuna" in wanted:
         if settings.adzuna_app_id and settings.adzuna_app_key:
-            sources.append(AdzunaSource(settings.adzuna_app_id, settings.adzuna_app_key, terms))
+            # one page of the newest 50 jobs per keyword, a different slice of keywords each run
+            all_terms = load_search_terms()
+            n = settings.adzuna_calls_per_run
+            slot = (date.today().toordinal() * 4 + datetime.now(timezone.utc).hour // 6) * n
+            start = slot % max(len(all_terms), 1)
+            adz_terms = (all_terms + all_terms)[start:start + n]
+            sources.append(AdzunaSource(settings.adzuna_app_id, settings.adzuna_app_key, adz_terms,
+                                        max_pages=1, max_calls=n))
         else:
             log.info("Skipping Adzuna: set ADZUNA_APP_ID and ADZUNA_APP_KEY")
     if "ats" in wanted:

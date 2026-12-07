@@ -54,7 +54,10 @@ class AdzunaSource(Source):
     name = "adzuna"
 
     def __init__(self, app_id: str, app_key: str, keywords: list[str], country: str = "us",
-                 results_per_page: int = 50, max_pages: int = 3, max_days_old: int = 14):
+                 results_per_page: int = 50, max_pages: int = 3, max_days_old: int = 14,
+                 max_calls: Optional[int] = None):
+        # max_calls keeps the free tier (about 1,000 calls a month) from running out
+        self.max_calls = max_calls
         self.app_id = app_id
         self.app_key = app_key
         self.keywords = keywords
@@ -65,8 +68,13 @@ class AdzunaSource(Source):
         self.session = make_session()
 
     def fetch(self) -> Iterable[Job]:
+        calls = 0
         for keyword in self.keywords:
             for page in range(1, self.max_pages + 1):
+                if self.max_calls is not None and calls >= self.max_calls:
+                    log.info("Adzuna: used this run's %d calls", self.max_calls)
+                    return
+                calls += 1
                 data = get_json(self.session, API_URL.format(country=self.country, page=page), params={
                     "app_id": self.app_id,
                     "app_key": self.app_key,
@@ -76,7 +84,10 @@ class AdzunaSource(Source):
                     "sort_by": "date",
                     "content-type": "application/json",
                 }, pause=1.0)
-                results = (data or {}).get("results") or []
+                if data is None:
+                    log.warning("Adzuna: request failed (out of calls or rate-limited); stopping this run")
+                    return
+                results = data.get("results") or []
                 for r in results:
                     job = parse_result(r)
                     if job:
