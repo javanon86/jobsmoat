@@ -10,14 +10,21 @@ const STOPWORDS = new Set([
   "needed", "wanted", "hiring", "urgently", "immediate", "immediately", "now", "new", "hour", "hourly",
   "shift", "night", "nights", "day", "days", "weekend", "weekends", "bonus", "sign", "per", "up",
   "position", "opening", "opportunity", "job", "role", "w", "us", "usa",
+  "prn", "diem", "ft", "pt", "w2", "benefit", "benefited", "week", "weekly", "relocate", "relocation",
 ]);
 
 const ABBREVIATIONS: Record<string, string> = {
   rep: "representative", reps: "representative", tech: "technician", techs: "technician",
   mgr: "manager", asst: "assistant", admin: "administrative", coord: "coordinator",
   spec: "specialist", eng: "engineer", dev: "developer", svc: "service", cust: "customer",
-  maint: "maintenance", mech: "mechanic", elec: "electrician", hvacr: "hvac",
+  maint: "maintenance", mech: "mechanic", elec: "electrician", hvacr: "hvac", surg: "surgical",
 };
+
+const DIGIT = /[0-9]/;
+// pieces of a long posting title: "Travel Nurse - RN - ER | Joplin, MO" -> "Travel Nurse", "RN", ...
+const SEGMENT_SPLIT = /\s+[-\u2013\u2014]+\s*|\s*[-\u2013\u2014]+\s+|[|\u2022\u00b7,/:;()[\]]/;
+export const SEGMENT_SKIP = 0.85; // a whole-title match this good is kept as is
+export const SEGMENT_MIN = 0.75; // a single piece must match at least this well
 
 export function singularize(word: string): string {
   if (word.length > 4 && word.endsWith("ies")) return word.slice(0, -3) + "y";
@@ -72,8 +79,37 @@ export class TitleMatcher {
     });
   }
 
+  /** Match the whole title; if that's weak, try each piece of a long posting title. */
   match(title: string): TitleMatch | null {
-    const key = normalize(title);
+    let best = this.matchKey(normalize(title));
+    if (best && best.score >= SEGMENT_SKIP) return best;
+    const pieces = (title || "").split(SEGMENT_SPLIT).filter((p) => p && p.trim());
+    if (pieces.length > 1) {
+      for (const piece of pieces) {
+        const key = normalize(piece);
+        if (key.length < 2) continue; // skip "m", "w", "d" from "(m/w/d)"
+        const found = this.matchKey(key);
+        if (found && found.score >= SEGMENT_MIN && (!best || found.score > best.score)) best = found;
+      }
+    }
+    if (!best || best.score < SEGMENT_MIN) {
+      // ignore words no job title uses ("Chrysler Certified Automotive Technician")
+      const words = normalize(title).split(" ").filter(Boolean);
+      const known = words.filter((w) => this.idf.has(w));
+      if (known.length >= 3 && known.length < words.length) {
+        const found = this.matchKey(known.join(" "));
+        if (found && found.score >= SEGMENT_MIN && (!best || found.score > best.score)) best = found;
+      }
+    }
+    return best;
+  }
+
+  private matchKey(rawKey: string): TitleMatch | null {
+    // drop requisition numbers and pay figures ("45681", "1694") unless they're a known title word
+    const key = rawKey
+      .split(" ")
+      .filter((t) => t && (this.idf.has(t) || !DIGIT.test(t)))
+      .join(" ");
     if (!key) return null;
     const exact = this.exact.get(key);
     if (exact) return { code: exact, score: 1, matched: key };

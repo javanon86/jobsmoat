@@ -10,7 +10,7 @@ import logging
 from typing import Iterable, Optional
 
 from ..models import Job
-from ..normalize import clean_text, html_to_snippet, normalize_employment, parse_datetime, to_number, US_STATES
+from ..normalize import clean_text, find_city_state, html_to_snippet, normalize_employment, parse_datetime, to_number, US_STATES
 from .base import Source, get_json, make_session
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,13 @@ def parse_result(r: dict) -> Optional[Job]:
     if len(area) >= 2:
         state = US_STATES.get(str(area[1]).lower())
     city = area[-1] if len(area) >= 3 else None
+    snippet = html_to_snippet(r.get("description"))
+    location_text = location.get("display_name")
+    if state is None:
+        # Adzuna sometimes only knows "US"; many titles and descriptions name the city
+        city, state = find_city_state(title, snippet)
+        if state:
+            location_text = f"{city}, {state}"
 
     return Job(
         source="adzuna",
@@ -36,7 +43,7 @@ def parse_result(r: dict) -> Optional[Job]:
         title=title,
         url=url,
         company=(r.get("company") or {}).get("display_name"),
-        location_text=location.get("display_name"),
+        location_text=location_text,
         city=clean_text(city),
         state=state,
         country="US",
@@ -45,7 +52,7 @@ def parse_result(r: dict) -> Optional[Job]:
         salary_min=None if str(r.get("salary_is_predicted")) == "1" else to_number(r.get("salary_min")),
         salary_max=None if str(r.get("salary_is_predicted")) == "1" else to_number(r.get("salary_max")),
         salary_period="year" if r.get("salary_min") and str(r.get("salary_is_predicted")) != "1" else None,
-        description_snippet=html_to_snippet(r.get("description")),
+        description_snippet=snippet,
         posted_at=parse_datetime(r.get("created")),
     )
 

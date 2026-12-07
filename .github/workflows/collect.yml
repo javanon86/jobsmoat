@@ -44,3 +44,9 @@ jobs:
           ALERTS_IMAP_PASSWORD: ${{ secrets.ALERTS_IMAP_PASSWORD }}
           EMAIL_ALERTS_ENABLED: ${{ vars.EMAIL_ALERTS_ENABLED || 'true' }}
         run: python -m jobsmoat_collector run
+
+      - name: Re-score jobs with the latest index
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector rescore

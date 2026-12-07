@@ -28,14 +28,20 @@ STOPWORDS = {
     "needed", "wanted", "hiring", "urgently", "immediate", "immediately", "now", "new", "hour", "hourly",
     "shift", "night", "nights", "day", "days", "weekend", "weekends", "bonus", "sign", "per", "up",
     "position", "opening", "opportunity", "job", "role", "w", "us", "usa",
+    "prn", "diem", "ft", "pt", "w2", "benefit", "benefited", "week", "weekly", "relocate", "relocation",
 }
 ABBREVIATIONS = {
     "rep": "representative", "reps": "representative", "tech": "technician", "techs": "technician",
     "mgr": "manager", "asst": "assistant", "admin": "administrative", "coord": "coordinator",
     "spec": "specialist", "eng": "engineer", "dev": "developer", "svc": "service", "cust": "customer",
-    "maint": "maintenance", "mech": "mechanic", "elec": "electrician", "hvacr": "hvac",
+    "maint": "maintenance", "mech": "mechanic", "elec": "electrician", "hvacr": "hvac", "surg": "surgical",
 }
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
+_DIGIT = re.compile(r"[0-9]")
+# pieces of a long posting title: "Travel Nurse - RN - ER | Joplin, MO" -> "Travel Nurse", "RN", ...
+_SEGMENT_SPLIT = re.compile(r"\s+[-\u2013\u2014]+\s*|\s*[-\u2013\u2014]+\s+|[|\u2022\u00b7,/:;()\[\]]")
+SEGMENT_SKIP = 0.85  # a whole-title match this good is kept as is
+SEGMENT_MIN = 0.75  # a single piece must match at least this well
 _PARENS = re.compile(r"\(.*?\)|\[.*?\]")
 
 
@@ -91,7 +97,32 @@ class TitleMatcher:
         return cls(json.loads(Path(path).read_text())["titles"])
 
     def match(self, title: str) -> Optional[TitleMatch]:
-        key = normalize(title)
+        """Match the whole title; if that's weak, try each piece of a long posting title."""
+        best = self._match_key(normalize(title))
+        if best is not None and best.score >= SEGMENT_SKIP:
+            return best
+        pieces = [p for p in _SEGMENT_SPLIT.split(title or "") if p.strip()]
+        if len(pieces) > 1:
+            for piece in pieces:
+                key = normalize(piece)
+                if len(key) < 2:  # skip "m", "w", "d" from "(m/w/d)"
+                    continue
+                found = self._match_key(key)
+                if found is not None and found.score >= SEGMENT_MIN and (best is None or found.score > best.score):
+                    best = found
+        if best is None or best.score < SEGMENT_MIN:
+            # ignore words no job title uses ("Chrysler Certified Automotive Technician")
+            words = normalize(title).split()
+            known = [w for w in words if w in self.idf]
+            if len(known) >= 3 and len(known) < len(words):
+                found = self._match_key(" ".join(known))
+                if found is not None and found.score >= SEGMENT_MIN and (best is None or found.score > best.score):
+                    best = found
+        return best
+
+    def _match_key(self, key: str) -> Optional[TitleMatch]:
+        # drop requisition numbers and pay figures ("45681", "1694") unless they're a known title word
+        key = " ".join(t for t in key.split() if t in self.idf or not _DIGIT.search(t))
         if not key:
             return None
         if key in self.exact:

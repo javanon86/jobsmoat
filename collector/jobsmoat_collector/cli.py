@@ -222,6 +222,19 @@ STATS_QUERIES = {
 }
 
 
+def cmd_rescore(args, settings: Settings) -> int:
+    """Re-score all active jobs with the current index and fill in missing cities."""
+    from .index import score_job
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    with db.connect(settings.database_url) as conn:
+        rescored, located = db.rescore_jobs(conn, score_job)
+    log.info("Re-scored %d jobs; found a city for %d more", rescored, located)
+    return 0
+
+
 def cmd_stats(args, settings: Settings) -> int:
     """Print a quick health report of the jobs table."""
     if not settings.database_url:
@@ -266,6 +279,7 @@ def main(argv=None) -> int:
     bi.add_argument("--load", action="store_true", help="also load occupations into the database")
     bi.set_defaults(func=cmd_build_index)
 
+    sub.add_parser("rescore", help="re-score active jobs with the current index").set_defaults(func=cmd_rescore)
     sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
     sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)
 

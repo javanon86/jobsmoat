@@ -210,6 +210,9 @@ DISPLAY_OVERRIDES = {
     "37-3011.00": "Landscaper",
     "49-3031.00": "Diesel Mechanic",
     "33-3051.00": "Police Officer",
+    "49-3023.00": "Automotive Technician",
+    "29-2061.00": "Licensed Practical Nurse (LPN)",
+    "47-1011.00": "Construction Supervisor",
 }
 
 
@@ -284,7 +287,21 @@ def display_titles(d: dict[str, pd.DataFrame]) -> dict[str, str]:
     return out
 
 
-def build_titles(d: dict[str, pd.DataFrame], valid: set[str]) -> list[list[str]]:
+# Titles employers use that O*NET lacks or assigns to a less common occupation.
+TITLE_OVERRIDES = {
+    "Travel Nurse": "29-1141.00", "Travel RN": "29-1141.00", "Staff RN": "29-1141.00",
+    "RN Registered Nurse": "29-1141.00", "Travel LPN": "29-2061.00",
+    "Travel CNA": "31-1131.00", "Nurse Aide": "31-1131.00", "STNA": "31-1131.00",
+    "Automotive Technician": "49-3023.00", "Auto Technician": "49-3023.00",
+    "Master Automotive Technician": "49-3023.00", "Automotive Service Technician": "49-3023.00",
+    "Surgical Tech": "29-2055.00", "Surgical Technician": "29-2055.00", "Travel Surgical Tech": "29-2055.00",
+    "Foreperson": "47-1011.00", "General Foreperson": "47-1011.00", "Construction Foreperson": "47-1011.00",
+    "Foreman": "47-1011.00", "General Foreman": "47-1011.00",
+    "Mechanical Journeyperson": "47-2152.00", "Journeyperson Electrician": "47-2111.00",
+}
+
+
+def build_titles(d: dict[str, pd.DataFrame], valid: set[str], preferred: frozenset[str] = frozenset()) -> list[list[str]]:
     """normalized title -> code; reported titles first, then occupation titles, then alternates."""
     counts: dict[str, dict[str, int]] = {}
 
@@ -309,8 +326,14 @@ def build_titles(d: dict[str, pd.DataFrame], valid: set[str]) -> list[list[str]]
     if "Short Title" in alt.columns:
         for code, title in zip(alt["O*NET-SOC Code"], alt["Short Title"]):
             add(title, code, 1)
-    # each title goes to the occupation that claims it most strongly (ties: lowest code)
-    return sorted([key, sorted(codes.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]] for key, codes in counts.items())
+    # each title goes to the occupation that claims it most strongly;
+    # ties go to common destination jobs first, then the lowest code
+    chosen = {key: sorted(codes.items(), key=lambda kv: (-kv[1], kv[0] not in preferred, kv[0]))[0][0]
+              for key, codes in counts.items()}
+    for title, code in TITLE_OVERRIDES.items():
+        if code in valid:
+            chosen[normalize(title)] = code
+    return sorted([key, code] for key, code in chosen.items())
 
 
 # ----------------------------------------------------------------------------- transitions
@@ -477,7 +500,7 @@ def build(onet_dir: Path, exposure_path: Path, out_dirs: tuple[Path, ...] = (PKG
 
     vectors, skills = skill_profiles(d, occ_out["code"].tolist())
     destinations = load_destinations(occ_out)
-    titles = build_titles(d, set(occ_out["code"]))
+    titles = build_titles(d, set(occ_out["code"]), frozenset(destinations))
     curated = curated_moves(occ_out, titles)
     transitions = build_transitions(occ_out.reset_index(drop=True), vectors, skills, d["related"], destinations, curated)
 

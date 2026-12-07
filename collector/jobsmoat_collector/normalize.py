@@ -56,6 +56,25 @@ def html_to_snippet(raw_html: Optional[str], limit: int = 280) -> Optional[str]:
     return cut.rstrip(",.;:") + "…"
 
 
+_STATE_NAMES = "|".join(sorted((re.escape(n.title()) for n in US_STATES), key=len, reverse=True))
+_CITY_STATE = re.compile(
+    r"([A-Z][A-Za-z.'\-]+(?:[ \t]+[A-Z][A-Za-z.'\-]+){0,2}),[ \t]*"
+    r"(?:([A-Z]{2})(?![A-Za-z\-])|(" + _STATE_NAMES + r")(?![A-Za-z]))"
+)
+
+
+def find_city_state(*texts: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """First "City, ST" or "City, State" found in the given texts, e.g. a title like
+    "Licensed Practical Nurse | Joplin, MO". Returns (None, None) if there isn't one."""
+    for text in texts:
+        for m in _CITY_STATE.finditer(text or ""):
+            code = m.group(2)
+            state = code if code in STATE_CODES else US_STATES.get((m.group(3) or "").lower())
+            if state:
+                return m.group(1).strip(), state
+    return None, None
+
+
 def parse_location(text: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Best-effort split of a location string into (city, state, country)."""
     text = clean_text(text)

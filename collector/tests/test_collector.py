@@ -257,6 +257,13 @@ from jobsmoat_collector.index import get_index, score_job as score_with_index
 from jobsmoat_collector.index.titles import normalize
 
 INDEX_TITLES = [
+    # real posting titles from Adzuna
+    "Travel Nurse - RN - ER - Emergency Room - $1694 / Week", "45681 Automotive Technician/Mechanic",
+    "43767 Chrysler Certified Automotive Technician", "Licensed Practical Nurse | Joplin, MO | Part-Time Benefited",
+    "Physiotherapeut (m/w/d)", "Surg Tech II - Part Time Night - Downey - OR", "General Foreperson",
+    "Oshawa, ON, Canada • Diesel Mechanic • Earn $44-46 per hour • Tuition reimbursement",
+    "RN - Regional Float Pool - Part Time - Nights - Mercy South and Surrounding Communities",
+    "Chief Vibes Officer", "Pipefitter- (Augusta, GA) - Austin Industrial (HAL)",
     "Journeyman Electrician", "Senior Customer Service Rep - Remote", "RN - ICU Nights", "Registered Nurse - Med/Surg",
     "Paralegal II", "CDL-A Truck Driver", "HVAC Service Technician", "Line Cook", "Licensed Master Plumber",
     "Data Entry Clerk", "Software Engineer III", "Store Manager", "Certified Nursing Assistant (CNA)",
@@ -286,6 +293,45 @@ def test_index_scores_make_sense():
 def test_index_handles_abbreviations_and_noise():
     assert indexed("Sr. HVAC Tech").soc_code == "49-9021.00"
     assert indexed("Cust Svc Rep - Remote").soc_code == "43-4051.00"
+
+
+def test_rescore_fills_city_and_updates_scores():
+    from jobsmoat_collector import db
+    from jobsmoat_collector.index import score_job
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists jobs, employer_boards, ingestion_runs, occupations cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    job, = process([Job(source="adzuna", source_job_id="a1", url="https://www.adzuna.com/x/a1",
+                        title="Licensed Practical Nurse | Joplin, MO | Part-Time Benefited", location_text="US")])
+    db.upsert_jobs(conn, [job])
+    conn.execute("update jobs set moat_score = 1, moat_model_version = 'old'")
+    conn.commit()
+    assert db.rescore_jobs(conn, score_job) == (1, 1)
+    city, state, loc, score, code = conn.execute(
+        "select city, state, location_text, moat_score, soc_code from jobs").fetchone()
+    assert (city, state, loc, code) == ("Joplin", "MO", "Joplin, MO", "29-2061.00")
+    assert score > 50
+
+
+def test_adzuna_finds_city_in_title_when_location_is_only_us():
+    from jobsmoat_collector.sources.adzuna import parse_result
+
+    job = parse_result({"id": 9, "title": "Pipefitter- (Augusta, GA) - Austin Industrial",
+                        "redirect_url": "https://www.adzuna.com/x/9", "location": {"display_name": "US", "area": ["US"]}})
+    assert (job.city, job.state, job.location_text) == ("Augusta", "GA", "Augusta, GA")
+
+
+def test_long_posting_titles_match_their_occupation():
+    from jobsmoat_collector.index import get_index
+
+    m = get_index().matcher
+    assert m.match("Travel Nurse - RN - ER - Emergency Room - $1694 / Week").code == "29-1141.00"
+    assert m.match("45681 Automotive Technician/Mechanic").code == "49-3023.00"
+    assert m.match("Licensed Practical Nurse | Joplin, MO | Part-Time Benefited").code == "29-2061.00"
+    assert m.match("Physiotherapeut (m/w/d)") is None
+    assert m.match("Chief Vibes Officer") is None
 
 
 def test_unmatched_titles_fall_back_to_rules():

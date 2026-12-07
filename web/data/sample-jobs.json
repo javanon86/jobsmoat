@@ -275,19 +275,19 @@
   "salary_currency": "USD",
   "description_snippet": null,
   "posted_at": "2026-12-05T12:00:00+00:00",
-  "moat_score": 60,
+  "moat_score": 55,
   "moat_band": "moderate",
-  "moat_family": "29-1141.03",
+  "moat_family": "29-1141.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Stays human: caring for and assisting people and working in close contact with people",
-   "AI can help with tasks like: evaluate patients' vital signs or laboratory data to determine emergency intervention\u2026"
+   "Stays human: caring for and assisting people and physical work",
+   "AI can help with tasks like: record patients' medical information and vital signs"
   ],
   "moat_model_version": "v1-onet-2026-12",
   "id": 9,
   "is_active": true,
-  "soc_code": "29-1141.03",
-  "occupation_title": "Critical Care Nurse"
+  "soc_code": "29-1141.00",
+  "occupation_title": "Registered Nurse"
  },
  {
   "source": "greenhouse",
@@ -436,18 +436,18 @@
   "salary_currency": "USD",
   "description_snippet": "Protect the Capitol complex. Academy training provided.",
   "posted_at": "2026-11-28T12:00:00+00:00",
-  "moat_score": 43,
-  "moat_band": "exposed",
-  "moat_family": "33-3021.02",
+  "moat_score": 65,
+  "moat_band": "moderate",
+  "moat_family": "33-3051.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with tasks like: photograph crime or accident scenes for evidence records",
-   "AI tools can speed up about 35% of this job's tasks today"
+   "Stays human: operating vehicles and machinery and work outdoors in changing conditions",
+   "AI can help with tasks like: verify that the proper legal charges have been made against law offenders"
   ],
   "moat_model_version": "v1-onet-2026-12",
   "id": 14,
   "is_active": true,
-  "soc_code": "33-3021.02",
+  "soc_code": "33-3051.00",
   "occupation_title": "Police Officer"
  },
  {
