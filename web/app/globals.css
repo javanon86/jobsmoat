@@ -493,3 +493,4 @@ a.program:hover { border-color: var(--teal); }
   .site-nav a { font-size: 14px; line-height: 1.15; }
   .account-link { padding: 6px; flex-shrink: 0; }
 }
+.login-new { margin: -8px 0 20px; padding: 10px 14px; border-radius: 10px; background: var(--teal-soft); font-size: 14px; line-height: 1.5; color: var(--ink-2); }

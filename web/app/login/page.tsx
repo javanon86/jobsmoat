@@ -5,7 +5,7 @@ import { getViewer, safeNext } from "@/lib/auth";
 import LoginForm from "./LoginForm";
 
 export const metadata: Metadata = {
-  title: "Sign in · JobsMoat",
+  title: "Sign up or sign in · JobsMoat",
   robots: { index: false },
 };
 
@@ -19,9 +19,9 @@ const ERRORS: Record<string, string> = {
 };
 
 const HEADINGS = {
-  apply: { title: "Sign in to apply", lead: "Create a free account to apply and keep track of every job you apply to." },
-  save: { title: "Sign in to save jobs", lead: "Create a free account to save jobs and come back to them anytime." },
-  default: { title: "Sign in to JobsMoat", lead: "Save jobs, track your applications and keep your resume ready. It's free." },
+  apply: { title: "Sign up or sign in to apply", lead: "Create a free account to apply and keep track of every job you apply to." },
+  save: { title: "Sign up or sign in to save jobs", lead: "Create a free account to save jobs and come back to them anytime." },
+  default: { title: "Join JobsMoat or sign in", lead: "Save jobs, track your applications and keep your resume ready. It's free." },
 };
 
 export default async function LoginPage({ searchParams }: Props) {
@@ -40,6 +40,10 @@ export default async function LoginPage({ searchParams }: Props) {
           {error}
         </p>
       )}
+      <p className="login-new">
+        <strong>New here?</strong> Use either option below. Your free account is created the first time you continue,
+        with no password to remember.
+      </p>
       <LoginForm next={next} />
       <p className="login-legal">
         By continuing, you agree to our <Link href="/terms">Terms of Use</Link> and{" "}

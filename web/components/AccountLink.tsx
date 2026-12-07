@@ -17,9 +17,9 @@ export default async function AccountLink() {
       <span className="account-label">Profile</span>
     </Link>
   ) : (
-    <Link href="/login" className="account-link" aria-label="Sign in">
+    <Link href="/login" className="account-link" aria-label="Sign up or sign in">
       <PersonIcon />
-      <span className="account-label">Sign in</span>
+      <span className="account-label">Sign up / Sign in</span>
     </Link>
   );
 }
