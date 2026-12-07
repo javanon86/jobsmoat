@@ -204,6 +204,37 @@ def cmd_load_index(args, settings: Settings) -> int:
     return 0
 
 
+STATS_QUERIES = {
+    "Jobs by band": """select moat_band, count(*), round(avg(moat_score)) from jobs where is_active
+                       group by 1 order by 3 desc""",
+    "Jobs by source and scoring model": """select source, moat_model_version, count(*) from jobs where is_active
+                                           group by 1, 2 order by 3 desc""",
+    "Location detail": """select case when city is not null and state is not null then 'city + state'
+                                      when state is not null then 'state only'
+                                      else 'no city or state' end, count(*)
+                          from jobs where is_active group by 1 order by 2 desc""",
+    "Most common location text with no state": """select location_text, count(*) from jobs
+                                                   where is_active and state is null
+                                                   group by 1 order by 2 desc limit 10""",
+    "Sample titles scored by fallback rules": """select title, moat_score from jobs
+                                                 where is_active and moat_model_version not like 'v1%'
+                                                 order by random() limit 40""",
+}
+
+
+def cmd_stats(args, settings: Settings) -> int:
+    """Print a quick health report of the jobs table."""
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    with db.connect(settings.database_url) as conn:
+        for heading, sql in STATS_QUERIES.items():
+            print(f"\n== {heading}")
+            for row in conn.execute(sql).fetchall():
+                print("  " + " | ".join("" if v is None else str(v) for v in row))
+    return 0
+
+
 def cmd_score(args, settings: Settings) -> int:
     job = score_job(finalize(Job(source="cli", source_job_id="0", title=args.title, url="-",
                                  location_text=args.location)))
@@ -235,6 +266,7 @@ def main(argv=None) -> int:
     bi.add_argument("--load", action="store_true", help="also load occupations into the database")
     bi.set_defaults(func=cmd_build_index)
 
+    sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
     sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)
 
     export = sub.add_parser("export-rules", help="write the scoring rules the website uses")
