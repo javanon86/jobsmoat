@@ -72,16 +72,29 @@ JOB_ZONE_TRAINING = {
 
 # ----------------------------------------------------------------------------- loading
 
+def _key(name: str) -> str:
+    """'Occupation Data.txt', 'occupation_data.csv' and 'Occupation Data.xlsx' all -> 'occupationdata'."""
+    return re.sub(r"[^a-z0-9]", "", name.lower().rsplit(".", 1)[0])
+
+
 def _find(onet_dir: Path, *names: str) -> Path:
+    files = [p for p in onet_dir.rglob("*") if p.suffix.lower() in (".txt", ".csv", ".xlsx") and not p.name.startswith("._")]
     for name in names:
-        matches = [p for p in onet_dir.rglob("*.txt") if p.name.lower() == name.lower()]
+        matches = sorted((p for p in files if _key(p.name) == _key(name)),
+                         key=lambda p: (".csv", ".txt", ".xlsx").index(p.suffix.lower()))
         if matches:
             return matches[0]
     raise FileNotFoundError(f"None of {names} found under {onet_dir}")
 
 
 def _read(path: Path) -> pd.DataFrame:
-    return pd.read_csv(path, sep="\t", dtype=str, encoding="utf-8", on_bad_lines="skip", quoting=3)
+    """O*NET ships tab-delimited text, CSV and Excel; read whichever we were given as strings."""
+    suffix = path.suffix.lower()
+    if suffix == ".xlsx":
+        return pd.read_excel(path, dtype=str)
+    if suffix == ".csv":
+        return pd.read_csv(path, dtype=str, encoding="utf-8-sig", on_bad_lines="skip")
+    return pd.read_csv(path, sep="\t", dtype=str, encoding="utf-8-sig", on_bad_lines="skip", quoting=3)
 
 
 def _num(df: pd.DataFrame, col: str = "Data Value") -> pd.DataFrame:
