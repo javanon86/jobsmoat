@@ -29,6 +29,12 @@ STOPWORDS = {
     "shift", "night", "nights", "day", "days", "weekend", "weekends", "bonus", "sign", "per", "up",
     "position", "opening", "opportunity", "job", "role", "w", "us", "usa",
 }
+ABBREVIATIONS = {
+    "rep": "representative", "reps": "representative", "tech": "technician", "techs": "technician",
+    "mgr": "manager", "asst": "assistant", "admin": "administrative", "coord": "coordinator",
+    "spec": "specialist", "eng": "engineer", "dev": "developer", "svc": "service", "cust": "customer",
+    "maint": "maintenance", "mech": "mechanic", "elec": "electrician", "hvacr": "hvac",
+}
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _PARENS = re.compile(r"\(.*?\)|\[.*?\]")
 
@@ -45,7 +51,7 @@ def singularize(word: str) -> str:
 
 def normalize(title: str) -> str:
     text = _PARENS.sub(" ", (title or "").lower().replace("&", " and "))
-    words = [singularize(w) for w in _NON_ALNUM.split(text) if w and w not in STOPWORDS]
+    words = [singularize(ABBREVIATIONS.get(w, w)) for w in _NON_ALNUM.split(text) if w and w not in STOPWORDS]
     return " ".join(w for w in words if w not in STOPWORDS)
 
 
