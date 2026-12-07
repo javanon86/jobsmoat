@@ -73,6 +73,20 @@ This writes `collector/jobsmoat_collector/data/index/` and `web/data/index/`; co
 
 **Known limits:** the exposure data covers AI tools for text, data and images; the robotics and self-driving factors are estimates from O*NET work traits. Scores are relative to other occupations. Data comes from O*NET 31.0 (USDOL/ETA, CC BY 4.0) and GPTs-are-GPTs (MIT); keep the attribution in the site footer.
 
+## Accounts (sign-in, profile, resume)
+
+Visitors can browse and check their job without an account. **Apply** and **Save** ask them to sign in (Google or an email link). Signed-in people get a profile page (`/profile`) with their details, a private resume, saved jobs, an application tracker and account deletion.
+
+- **Database:** `db/accounts.sql` (profiles, saved_jobs, applications, a private `resumes` storage bucket, row-level security so people only ever see their own data, and `delete_my_account()`). The **Database setup** workflow applies it whenever `db/` changes, or run it from the Actions tab.
+- **Website:** `lib/supabase/server.ts` (session from cookies), `proxy.ts` (keeps sessions fresh), `app/login`, `app/auth/callback`, `app/profile`, `app/apply/[id]` (sign-in, record the application, then open the posting).
+
+**Supabase settings (one-time, in the Supabase dashboard):**
+
+1. Authentication → URL Configuration: Site URL `https://jobsmoat.com`; Redirect URLs `https://jobsmoat.com/**`, `https://www.jobsmoat.com/**`, `https://jobsmoat.vercel.app/**`, `http://localhost:3000/**`.
+2. Authentication → Sign In / Providers → Google: turn on, paste the Client ID and Secret from Google Cloud (OAuth client, type "Web application", authorized redirect URI `https://<project>.supabase.co/auth/v1/callback`).
+3. Authentication → Emails → templates "Magic link" and "Confirm signup": make the button link `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` so links work even when opened in a different browser or app.
+4. Before launch, set up custom SMTP (Authentication → Emails → SMTP) so sign-in emails aren't limited to a few per hour.
+
 ## Check your job (`/my-moves`)
 
 Visitors type their current job and see three things:

@@ -14,6 +14,7 @@ from .sources.ats_boards import Board
 log = logging.getLogger(__name__)
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
+ACCOUNTS_PATH = SCHEMA_PATH.parent / "accounts.sql"
 
 COLUMNS = (
     "dedupe_key", "source", "source_job_id", "source_priority", "title", "company", "location_text",
@@ -58,6 +59,12 @@ grant usage on sequence alert_signups_id_seq to anon;
 
 def apply_web_grants(conn: psycopg.Connection) -> None:
     conn.execute(WEB_GRANTS)
+    conn.commit()
+
+
+def apply_accounts(conn: psycopg.Connection, path: Path = ACCOUNTS_PATH) -> None:
+    """Accounts tables, resume storage and policies (Supabase only)."""
+    conn.execute(path.read_text())
     conn.commit()
 
 

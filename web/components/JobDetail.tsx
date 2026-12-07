@@ -4,8 +4,9 @@ import { BAND_LABEL, EMPLOYMENT_LABEL, WORKPLACE_LABEL, formatSalary, locationLi
 import MoatBadge from "./MoatBadge";
 import ShareButton from "./ShareButton";
 import { trainingKeyword } from "@/lib/training";
+import { toggleSavedJob } from "@/app/account/actions";
 
-type Props = { job: Job; backHref?: string };
+type Props = { job: Job; backHref?: string; signedIn?: boolean; saved?: boolean; returnPath?: string };
 
 function Icon({ d }: { d: string }) {
   return (
@@ -21,12 +22,15 @@ const ICONS = {
   place: "M10 18s6-5.3 6-10A6 6 0 0 0 4 8c0 4.7 6 10 6 10zM10 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
 };
 
-export default function JobDetail({ job, backHref }: Props) {
+export default function JobDetail({ job, backHref, signedIn = false, saved = false, returnPath }: Props) {
   const salary = formatSalary(job);
   const fromEmail = job.source.startsWith("email:");
   const band = job.moat_band || "moderate";
   const type = job.employment_type ? EMPLOYMENT_LABEL[job.employment_type] || job.employment_type : null;
   const workplace = job.workplace_type ? WORKPLACE_LABEL[job.workplace_type] : null;
+  // Apply and "read the full posting" go through /apply: sign-in first, then it's tracked
+  const applyHref = `/apply/${job.id}`;
+  const external = signedIn ? { target: "_blank", rel: "noopener" } : {};
 
   return (
     <article className="job-detail">
@@ -41,12 +45,21 @@ export default function JobDetail({ job, backHref }: Props) {
         <p className="job-detail-location">{locationLine(job)}</p>
         <p className="job-detail-meta">{[salary, type].filter(Boolean).join(" · ")}</p>
         <div className="job-detail-actions">
-          <a className="button button-primary apply-button" href={job.url} target="_blank" rel="nofollow noopener noreferrer">
+          <a className="button button-primary apply-button" href={applyHref} {...external}>
             {fromEmail ? `View on ${sourceLabel(job.source)}` : `Apply on ${sourceLabel(job.source)}`}
             <span aria-hidden="true"> ↗</span>
           </a>
+          <form action={toggleSavedJob}>
+            <input type="hidden" name="job_id" value={job.id} />
+            <input type="hidden" name="saved" value={saved ? "1" : "0"} />
+            <input type="hidden" name="back" value={returnPath || `/jobs/${job.id}`} />
+            <button type="submit" className={`button save-button${saved ? " is-saved" : ""}`} aria-pressed={saved}>
+              {saved ? "★ Saved" : "☆ Save"}
+            </button>
+          </form>
           <ShareButton path={`/jobs/${job.id}`} title={job.title} />
         </div>
+        {!signedIn && <p className="apply-note">Free account required to apply. Track every job you apply to.</p>}
       </header>
 
       <div className="job-detail-body">
@@ -117,7 +130,7 @@ export default function JobDetail({ job, backHref }: Props) {
             <p>{job.description_snippet}</p>
             <p className="muted">
               Read the full posting on{" "}
-              <a href={job.url} target="_blank" rel="nofollow noopener noreferrer">
+              <a href={applyHref} {...external}>
                 {sourceLabel(job.source)}
               </a>
               .
@@ -126,7 +139,7 @@ export default function JobDetail({ job, backHref }: Props) {
         ) : (
           <p className="muted job-detail-description">
             Full details, requirements and the application are on{" "}
-            <a href={job.url} target="_blank" rel="nofollow noopener noreferrer">
+            <a href={applyHref} {...external}>
               {sourceLabel(job.source)}
             </a>
             .

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import JobDetail from "@/components/JobDetail";
 import { getJob } from "@/lib/jobs";
+import { getViewer, isJobSaved } from "@/lib/auth";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -17,9 +18,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function JobPage({ params }: Props) {
   const job = await getJob(Number((await params).id));
   if (!job) notFound();
+  const viewer = await getViewer();
+  const saved = await isJobSaved(viewer, job.id);
   return (
     <div className="single-job">
-      <JobDetail job={job} backHref="/" />
+      <JobDetail job={job} backHref="/" signedIn={Boolean(viewer)} saved={saved} returnPath={`/jobs/${job.id}`} />
     </div>
   );
 }

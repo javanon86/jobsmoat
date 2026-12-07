@@ -20,6 +20,19 @@ export default function PrivacyPage() {
       <h2>What we collect</h2>
       <ul>
         <li>
+          <strong>Your account.</strong> If you create an account, we keep your email address and, if you sign in with
+          Google, the name Google shares with us. You can add your name, current job and location to your profile.
+        </li>
+        <li>
+          <strong>Your resume.</strong> If you upload one, it&apos;s stored privately. Only you can open it, through a
+          link that expires after a minute. We don&apos;t send it to employers or anyone else unless you ask us to as
+          part of an application.
+        </li>
+        <li>
+          <strong>Saved jobs and applications.</strong> The jobs you save, the jobs you open from JobsMoat to apply, and
+          the status you set for each one.
+        </li>
+        <li>
           <strong>Job alert sign-ups.</strong> If you ask us to email you jobs, we keep your email address, the job
           title and location you entered, and that job&apos;s Moat Score.
         </li>
@@ -38,11 +51,15 @@ export default function PrivacyPage() {
           friendly analytics that count visits without cookies.
         </li>
       </ul>
-      <p>We don&apos;t use advertising cookies or trackers, and we don&apos;t ask for your name, résumé or account.</p>
+      <p>
+        We use only the cookies needed to keep you signed in. We don&apos;t use advertising cookies or trackers. An account
+        is optional: you can search jobs and check your Moat Score without one.
+      </p>
 
       <h2>How we use it</h2>
       <ul>
         <li>To show job listings, Moat Scores, career moves and training near you.</li>
+        <li>To run your account: your profile, resume, saved jobs and application tracker.</li>
         <li>To send the job alerts you signed up for. Every email has an unsubscribe link.</li>
         <li>To keep the site working, secure and free of abuse, and to understand which features help people.</li>
       </ul>
@@ -51,7 +68,8 @@ export default function PrivacyPage() {
       <p>
         We don&apos;t sell or rent your personal information, and we don&apos;t share it for advertising. We use a few
         service providers to run JobsMoat: website hosting, our database, and an email delivery service for alerts.
-        They process data only on our behalf. We may also disclose information if the law requires it.
+        They process data only on our behalf. If you sign in with Google, Google tells us who you are; we don&apos;t get
+        your Google password. We may also disclose information if the law requires it.
       </p>
       <p>
         When you click &quot;Apply&quot;, you leave JobsMoat for the employer&apos;s or job board&apos;s site. Their
@@ -60,12 +78,14 @@ export default function PrivacyPage() {
 
       <h2>How long we keep it</h2>
       <p>
-        We keep alert sign-ups until you unsubscribe or ask us to delete them. Server logs are kept only briefly by our
-        hosting provider.
+        We keep your account information until you delete your account. Deleting it removes your profile, resume, saved
+        jobs and applications right away. We keep alert sign-ups until you unsubscribe or ask us to delete them. Server
+        logs are kept only briefly by our hosting provider.
       </p>
 
       <h2>Your choices</h2>
       <ul>
+        <li>Edit your profile, replace or remove your resume, or delete your whole account anytime from your profile page.</li>
         <li>Unsubscribe from alerts any time using the link in any email.</li>
         <li>
           Ask us to see, correct or delete your information by emailing {mail}. We&apos;ll respond within 30 days.

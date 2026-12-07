@@ -402,3 +402,94 @@ a.program:hover { border-color: var(--teal); }
 .signup-note a { color: inherit; text-decoration: underline; }
 .footer-links a { color: inherit; }
 .prose-page h2 { margin-top: 28px; font-size: 20px; }
+
+/* ------------------------------------------------------------------ accounts */
+.account-link {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap;
+  color: var(--teal-dark); font-weight: 700; font-size: 15px; padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff;
+}
+.account-link:hover { border-color: var(--teal); }
+.account-link.is-signed-in { background: var(--teal-soft); border-color: transparent; }
+.button-sm { font-size: 14px; padding: 8px 14px; }
+.button-danger { background: var(--exposed); color: #fff; cursor: pointer; }
+.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--ink-3); text-decoration: underline; cursor: pointer; }
+.link-button:hover { color: var(--exposed); }
+.form-ok { color: var(--strong); font-weight: 600; font-size: 14px; }
+.save-button { background: #fff; color: var(--teal-dark); border-color: var(--line); cursor: pointer; font: inherit; font-weight: 700; }
+.save-button:hover { border-color: var(--teal); }
+.save-button.is-saved { background: var(--teal-soft); border-color: transparent; }
+.job-detail-actions form { display: contents; }
+.apply-note { margin: 10px 0 0; font-size: 14px; color: var(--ink-3); }
+
+.login-card { max-width: 460px; margin: 48px auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 36px 34px; }
+.login-card h1 { margin: 0 0 8px; font-size: 28px; }
+.login-card .lead { margin: 0 0 22px; color: var(--ink-2); line-height: 1.5; }
+.login-options form { display: flex; flex-direction: column; gap: 10px; }
+.login-google { width: 100%; gap: 10px; background: #fff; color: var(--ink); border-color: #c3cbd2; cursor: pointer; font: inherit; font-weight: 700; }
+.login-google:hover { border-color: var(--ink-3); }
+.login-or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--ink-3); font-size: 14px; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.login-email label { font-weight: 600; font-size: 15px; }
+.login-email input[type="email"] { font: inherit; font-size: 16px; padding: 12px 14px; border: 1.5px solid #c3cbd2; border-radius: 10px; }
+.login-email button { cursor: pointer; font: inherit; font-weight: 700; }
+.login-email button:disabled { opacity: 0.7; }
+.login-sent { padding: 16px 18px; border-radius: 12px; background: var(--strong-bg); color: var(--ink); }
+.login-sent p { margin: 4px 0; }
+.login-sent-title { font-weight: 800; color: var(--strong); }
+.login-legal { margin: 22px 0 0; font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+.login-legal a { color: inherit; }
+
+.profile-page { max-width: 820px; margin: 36px auto 0; display: flex; flex-direction: column; gap: 18px; }
+.profile-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.profile-head h1 { margin: 0; font-size: 30px; }
+.profile-head p { margin: 4px 0 0; }
+.profile-head button { cursor: pointer; font: inherit; font-weight: 700; background: #fff; border-color: var(--line); color: var(--ink-2); }
+.profile-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 24px 26px; }
+.profile-card h2 { margin: 0 0 14px; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.profile-card .count { font-size: 13px; background: #f0f1f2; color: var(--ink-2); border-radius: 999px; padding: 2px 9px; }
+.profile-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.profile-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.profile-form input, .delete-form input, .profile-list select {
+  font: inherit; font-size: 16px; font-weight: 400; padding: 10px 12px; border: 1.5px solid #c3cbd2; border-radius: 10px; background: #fff;
+}
+.profile-form-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
+.profile-form-actions button { cursor: pointer; font: inherit; font-weight: 700; }
+.profile-hint { margin: 14px 0 0; }
+.resume-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; background: #f7f8f9; border-radius: 10px; margin-bottom: 14px; }
+.resume-current p { margin: 0; }
+.resume-actions { display: flex; align-items: center; gap: 16px; }
+.resume-form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.resume-form p { width: 100%; margin: 4px 0 0; }
+.resume-pick { background: #fff; color: var(--teal-dark); border-color: var(--line); cursor: pointer; }
+.resume-pick:hover { border-color: var(--teal); }
+.profile-list { list-style: none; margin: 0; padding: 0; }
+.profile-list li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.profile-list li:first-child { border-top: 0; padding-top: 4px; }
+.profile-job { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.profile-job p { margin: 2px 0 0; font-size: 14px; }
+.profile-job-title { font-weight: 700; color: var(--ink); text-decoration: none; }
+.profile-job-title:hover { color: var(--teal-dark); text-decoration: underline; }
+.profile-row-actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.profile-list select { font-size: 15px; padding: 7px 10px; }
+.profile-danger { border-color: #f1d3d0; }
+.delete-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.delete-form label { width: 100%; font-size: 14px; }
+.delete-form input { width: 160px; }
+
+@media (max-width: 900px) {
+  .account-link { padding: 8px; }
+  .account-label { display: none; }
+  .profile-form { grid-template-columns: 1fr; }
+  .profile-list li { flex-direction: column; align-items: stretch; }
+  .profile-row-actions { justify-content: space-between; }
+  .profile-card { padding: 20px 18px; }
+  .login-card { margin-top: 24px; padding: 28px 22px; }
+}
+@media (max-width: 600px) {
+  .site-header-inner { gap: 12px; padding: 0 12px; }
+  .logo { font-size: 20px; gap: 6px; }
+  .logo svg { width: 24px; height: 24px; }
+  .site-nav { gap: 12px; }
+  .site-nav a { font-size: 14px; line-height: 1.15; }
+  .account-link { padding: 6px; flex-shrink: 0; }
+}

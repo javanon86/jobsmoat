@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import FilterBar from "@/components/FilterBar";
 import CheckJobForm from "@/components/CheckJobForm";
+import { getMyProfile, getViewer, isJobSaved } from "@/lib/auth";
 import JobCard from "@/components/JobCard";
 import JobDetail from "@/components/JobDetail";
 import SearchForm from "@/components/SearchForm";
@@ -38,7 +39,10 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const moat = minMoat(params);
   // The landing view has no search or filters yet: show the welcome column
   const isLanding = Object.keys(params).length === 0;
-  const here = isLanding ? await visitorLocation() : "";
+  const viewer = await getViewer();
+  const me = isLanding ? await getMyProfile(viewer) : null;
+  const here = isLanding ? me?.location || (await visitorLocation()) : "";
+  const saved = selected ? await isJobSaved(viewer, selected.id) : false;
 
   const countLine = (
     <>
@@ -90,7 +94,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                   <p>See its Moat Score and the strongest moves near you. No sign-up needed.</p>
                 </div>
                 <div className="promo-body">
-                  <CheckJobForm location={here} />
+                  <CheckJobForm job={me?.current_job || ""} location={here} />
                 </div>
               </div>
 
@@ -147,7 +151,13 @@ export default async function SearchPage({ searchParams }: PageProps) {
 
         <aside className="results-detail" aria-label="Job details">
           {selected ? (
-            <JobDetail job={selected} backHref={explicit ? withParams(base, {}) : undefined} />
+            <JobDetail
+              job={selected}
+              backHref={explicit ? withParams(base, {}) : undefined}
+              signedIn={Boolean(viewer)}
+              saved={saved}
+              returnPath={withParams(base, { job: String(selected.id) })}
+            />
           ) : (
             <div className="detail-placeholder">
               <h2>Work that grows with AI</h2>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import AccountLink from "@/components/AccountLink";
 import NavLinks from "@/components/NavLinks";
 import "./globals.css";
 
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </span>
             </Link>
             <NavLinks />
+            <AccountLink />
           </div>
         </header>
         <main className="site-main">{children}</main>

@@ -39,6 +39,21 @@ export default function TermsPage() {
         come from CareerOneStop and providers; confirm cost, eligibility and schedules with the provider.
       </p>
 
+      <h2>Your account</h2>
+      <p>
+        An account is free and optional for browsing. You need one to apply through JobsMoat or to save jobs. Keep access
+        to your email or Google account secure, since it&apos;s how you sign in. Make sure what you put in your profile
+        and resume is accurate and yours to share. You can delete your account anytime from your profile page. We may
+        suspend accounts that misuse the site.
+      </p>
+
+      <h2>Applying to jobs</h2>
+      <p>
+        For most listings, &quot;Apply&quot; takes you to the employer&apos;s or job board&apos;s site, and you apply
+        there under their terms. We note that you opened the job so it appears in your application tracker. Whether and
+        how an employer responds is up to them.
+      </p>
+
       <h2>Job alerts</h2>
       <p>If you sign up for alerts, we&apos;ll email you jobs that match. You can unsubscribe at any time.</p>
 

@@ -1,0 +1,187 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import MoatBadge from "@/components/MoatBadge";
+import { deleteAccount, deleteResume, toggleSavedJob, updateApplication } from "@/app/account/actions";
+import { signOut } from "@/app/login/actions";
+import { getViewer, loginHref } from "@/lib/auth";
+import { locationLine } from "@/lib/format";
+import type { Job } from "@/lib/jobs";
+import { supabaseForUser } from "@/lib/supabase/server";
+import { ProfileForm, ResumeForm, StatusSelect } from "./ProfileForms";
+
+export const metadata: Metadata = { title: "Your profile · JobsMoat", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+type Props = { searchParams: Promise<Record<string, string | undefined>> };
+
+const JOB_FIELDS = "id,title,company,location_text,city,state,workplace_type,moat_score,moat_band";
+type JobSummary = Pick<Job, "id" | "title" | "company" | "location_text" | "city" | "state" | "workplace_type" | "moat_score" | "moat_band">;
+type SavedRow = { created_at: string; job: JobSummary | null };
+type AppRow = { job_id: number; status: string; updated_at: string; job: JobSummary | null };
+
+const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+function JobLine({ job }: { job: JobSummary }) {
+  return (
+    <div className="profile-job">
+      <MoatBadge score={job.moat_score} band={job.moat_band} />
+      <div>
+        <Link href={`/jobs/${job.id}`} className="profile-job-title">
+          {job.title}
+        </Link>
+        <p className="muted">{[job.company, locationLine(job as Job)].filter(Boolean).join(" · ")}</p>
+      </div>
+    </div>
+  );
+}
+
+export default async function ProfilePage({ searchParams }: Props) {
+  const viewer = await getViewer();
+  if (!viewer) redirect(loginHref("/profile"));
+  const params = await searchParams;
+  const db = (await supabaseForUser())!;
+
+  const [{ data: profile }, { data: saved }, { data: apps }] = await Promise.all([
+    db.from("profiles").select("full_name,current_job,location,resume_name,resume_uploaded_at").eq("id", viewer.id).maybeSingle(),
+    db.from("saved_jobs").select(`created_at, job:jobs(${JOB_FIELDS})`).order("created_at", { ascending: false }).limit(100),
+    db.from("applications").select(`job_id,status,updated_at, job:jobs(${JOB_FIELDS})`).order("updated_at", { ascending: false }).limit(200),
+  ]);
+  const savedRows = ((saved ?? []) as unknown as SavedRow[]).filter((r) => r.job);
+  const appRows = (apps ?? []) as unknown as AppRow[];
+  const p = profile ?? { full_name: null, current_job: null, location: null, resume_name: null, resume_uploaded_at: null };
+  const checkHref = p.current_job
+    ? `/my-moves?${new URLSearchParams({ job: p.current_job, ...(p.location ? { l: p.location } : {}) })}`
+    : null;
+
+  return (
+    <div className="profile-page">
+      <header className="profile-head">
+        <div>
+          <h1>{p.full_name ? `Hi, ${p.full_name.split(" ")[0]}` : "Your profile"}</h1>
+          <p className="muted">{viewer.email}</p>
+        </div>
+        <form action={signOut}>
+          <button type="submit" className="button">
+            Sign out
+          </button>
+        </form>
+      </header>
+
+      <section className="profile-card">
+        <h2>About you</h2>
+        <ProfileForm profile={p} />
+        {checkHref && (
+          <p className="profile-hint">
+            <Link href={checkHref} className="text-link">
+              See the Moat Score and best moves for {p.current_job} →
+            </Link>
+          </p>
+        )}
+      </section>
+
+      <section className="profile-card">
+        <h2>Resume</h2>
+        {p.resume_name ? (
+          <div className="resume-current">
+            <p>
+              <strong>{p.resume_name}</strong>
+              {p.resume_uploaded_at && <span className="muted"> · uploaded {dateFmt.format(new Date(p.resume_uploaded_at))}</span>}
+            </p>
+            <div className="resume-actions">
+              <a href="/profile/resume" target="_blank" rel="noopener" className="text-link">
+                View
+              </a>
+              <form action={deleteResume}>
+                <button type="submit" className="link-button">
+                  Remove
+                </button>
+              </form>
+            </div>
+          </div>
+        ) : (
+          <p className="muted">Keep your resume here so it&apos;s ready when you apply. Only you can see it.</p>
+        )}
+        {params.resume_error && <p className="signup-error">Couldn&apos;t open your resume. Please try again.</p>}
+        <ResumeForm hasResume={Boolean(p.resume_name)} />
+      </section>
+
+      <section className="profile-card">
+        <h2>Saved jobs {savedRows.length > 0 && <span className="count">{savedRows.length}</span>}</h2>
+        {savedRows.length === 0 ? (
+          <p className="muted">
+            Tap <strong>Save</strong> on any job to keep it here. <Link href="/" className="text-link">Find jobs</Link>
+          </p>
+        ) : (
+          <ul className="profile-list">
+            {savedRows.map(({ job }) => (
+              <li key={job!.id}>
+                <JobLine job={job!} />
+                <div className="profile-row-actions">
+                  <a href={`/apply/${job!.id}`} target="_blank" rel="noopener" className="button button-primary button-sm">
+                    Apply
+                  </a>
+                  <form action={toggleSavedJob}>
+                    <input type="hidden" name="job_id" value={job!.id} />
+                    <input type="hidden" name="saved" value="1" />
+                    <input type="hidden" name="back" value="/profile" />
+                    <button type="submit" className="link-button">
+                      Remove
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="profile-card">
+        <h2>Applications {appRows.length > 0 && <span className="count">{appRows.length}</span>}</h2>
+        {appRows.length === 0 ? (
+          <p className="muted">Jobs you apply to from JobsMoat show up here so you can track where each one stands.</p>
+        ) : (
+          <ul className="profile-list">
+            {appRows.map((row) => (
+              <li key={row.job_id}>
+                {row.job ? (
+                  <JobLine job={row.job} />
+                ) : (
+                  <p className="muted">This job is no longer listed.</p>
+                )}
+                <div className="profile-row-actions">
+                  <StatusSelect jobId={row.job_id} status={row.status} />
+                  <form action={updateApplication}>
+                    <input type="hidden" name="job_id" value={row.job_id} />
+                    <input type="hidden" name="remove" value="1" />
+                    <button type="submit" className="link-button" aria-label="Remove from applications">
+                      Remove
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="profile-card profile-danger" id="delete">
+        <h2>Delete account</h2>
+        <p className="muted">
+          Permanently deletes your profile, resume, saved jobs and applications. This can&apos;t be undone.
+        </p>
+        {params.delete_error && <p className="signup-error">Something went wrong. Please try again.</p>}
+        <form action={deleteAccount} className="delete-form">
+          <label htmlFor="confirm-delete">
+            Type <strong>DELETE</strong> to confirm
+          </label>
+          <input id="confirm-delete" name="confirm" autoComplete="off" required />
+          <button type="submit" className="button button-danger">
+            Delete my account
+          </button>
+          {params.confirm && <p className="signup-error">Please type DELETE to confirm.</p>}
+        </form>
+      </section>
+    </div>
+  );
+}

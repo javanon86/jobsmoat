@@ -1,4 +1,5 @@
 import "server-only";
+import { supabaseKey, supabaseUrl } from "./env";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import sampleJobs from "@/data/sample-jobs.json";
 
@@ -56,16 +57,8 @@ let client: SupabaseClient | null | undefined;
 
 export function supabase(): SupabaseClient | null {
   if (client !== undefined) return client;
-  // also accept the names Supabase's "Connect" panel suggests for Next.js
-  const clean = (v?: string) => v?.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "") || undefined;
-  const url = clean(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const key = clean(
-    process.env.SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY,
-  );
+  const url = supabaseUrl();
+  const key = supabaseKey();
   client = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
   return client;
 }

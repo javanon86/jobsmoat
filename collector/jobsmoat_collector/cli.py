@@ -235,6 +235,24 @@ def cmd_rescore(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_setup_accounts(args, settings: Settings) -> int:
+    """Create or update account tables, resume storage and their access rules in Supabase."""
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    with db.connect(settings.database_url) as conn:
+        db.apply_schema(conn)
+        db.apply_web_grants(conn)
+        db.apply_accounts(conn)
+        tables = conn.execute(
+            """select string_agg(table_name, ', ' order by table_name) from information_schema.tables
+               where table_schema = 'public' and table_name in ('profiles', 'saved_jobs', 'applications')"""
+        ).fetchone()[0]
+        bucket = conn.execute("select count(*) from storage.buckets where id = 'resumes'").fetchone()[0]
+    log.info("Account tables ready: %s; resume storage: %s", tables, "ready" if bucket else "MISSING")
+    return 0
+
+
 def cmd_stats(args, settings: Settings) -> int:
     """Print a quick health report of the jobs table."""
     if not settings.database_url:
@@ -280,6 +298,8 @@ def main(argv=None) -> int:
     bi.set_defaults(func=cmd_build_index)
 
     sub.add_parser("rescore", help="re-score active jobs with the current index").set_defaults(func=cmd_rescore)
+    sub.add_parser("setup-accounts", help="create account tables and resume storage (Supabase)").set_defaults(
+        func=cmd_setup_accounts)
     sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
     sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)
 

@@ -97,7 +97,13 @@ alter table occupations add column if not exists band          text;
 alter table occupations add column if not exists exposure      numeric;
 alter table occupations add column if not exists human_anchor  numeric;
 alter table occupations add column if not exists job_zone      smallint;
-alter table occupations drop column if exists confidence;
+-- an early version stored confidence as a number; switch it to text once
+do $$ begin
+    if exists (select 1 from information_schema.columns where table_name = 'occupations'
+               and column_name = 'confidence' and data_type <> 'text') then
+        alter table occupations drop column confidence;
+    end if;
+end $$;
 alter table occupations add column if not exists confidence    text;
 
 -- JobsMoat Index v1: each job is tagged with its O*NET occupation
