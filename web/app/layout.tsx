@@ -31,6 +31,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="site-main">{children}</main>
         <footer className="site-footer">
           <p>© {new Date().getFullYear()} JobsMoat. Moat Scores are estimates of AI-disruption risk, not guarantees.</p>
+          <p className="footer-links">
+            <Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms of Use</Link> ·{" "}
+            <Link href="/moat-score">How the Moat Score works</Link>
+          </p>
           <p>
             Listings link to the original posting. Some jobs by{" "}
             <a href="https://www.adzuna.com" target="_blank" rel="noopener noreferrer">

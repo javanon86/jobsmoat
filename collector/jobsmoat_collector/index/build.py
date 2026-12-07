@@ -1,4 +1,4 @@
-"""Build the JobsMoat Index (v1) from O*NET + task-level AI-exposure research.
+"""Build the JobsMoat Index (v2) from O*NET + task-level AI-exposure research.
 
     python -m jobsmoat_collector build-index --onet path/to/db_text_folder --exposure path/to/full_labelset.tsv
 
@@ -13,9 +13,15 @@ Method (per occupation)
      (E0 = 0, E2 = 0.5, E1 = 1: the paper's "beta" measure).
   2. Human anchor H: the occupation's three strongest work traits that keep people essential
      (hands-on work, physical presence, caring for others, safety responsibility, outdoor or
-     hazardous settings), from O*NET Work Context and Work Activities, scaled 0-1.
-  3. Composite C = 0.6 * (1 - X) + 0.4 * H, converted to a percentile across all occupations and
-     mapped to 5-95. So a Moat Score of 80 means more protected than about 80% of occupations.
+     hazardous settings, handling conflict, leading and coaching people), from O*NET Work
+     Context and Work Activities, scaled 0-1.
+  3. Automation factors (v2): R, routine physical work in controlled settings with little
+     decision-making (where robots advance fastest; hands-on care is exempt), and V, jobs built
+     around driving (self-driving vehicles; exempt when people, safety, leadership or repair
+     dominate). Each counts only above its typical level, scaled 0-1.
+  4. Composite C = 0.5 * (1 - X) + 0.5 * H - 0.25 * R - 0.15 * V, converted to a percentile
+     across all occupations and mapped to 5-95. So a Moat Score of 80 means more protected than
+     about 80% of occupations.
 
 Outputs (written to collector/jobsmoat_collector/data/index/ and web/data/index/)
   occupations.json  code, title, display title, score, band, exposure, anchors, reasons, job zone
@@ -38,7 +44,7 @@ from .titles import normalize
 
 log = logging.getLogger(__name__)
 
-MODEL_VERSION = "v1-onet-2026-12"
+MODEL_VERSION = "v2-onet-2026-12"
 PKG_INDEX_DIR = Path(__file__).resolve().parents[1] / "data" / "index"
 WEB_INDEX_DIR = Path(__file__).resolve().parents[3] / "web" / "data" / "index"
 
@@ -59,6 +65,20 @@ ANCHORS = {
     "Operating Vehicles, Mechanized Devices, or Equipment": ("activities", "operating vehicles and machinery"),
     "Inspecting Equipment, Structures, or Materials": ("activities", "inspecting equipment and structures on site"),
     "Handling and Moving Objects": ("activities", "handling and moving materials"),
+    # v2: people-centered work that AI supports but doesn't replace
+    "Dealing with Violent or Physically Aggressive People": ("context", "handling tense, unpredictable situations"),
+    "Conflict Situations": ("context", "handling conflict face to face"),
+    "Exposed to Disease or Infections": ("context", "hands-on care around illness"),
+    "Coordinate or Lead Others": ("context", "leading and coordinating people"),
+    "Resolving Conflicts and Negotiating": ("activities", "resolving conflicts between people"),
+    "Coaching and Developing Others": ("activities", "coaching and developing people"),
+}
+
+ROBOT_WEIGHT = 0.25
+DRIVING_WEIGHT = 0.15
+AUTOMATION_REASONS = {
+    "robot": "Robots and automated equipment are taking on more of this kind of routine work",
+    "driving": "Self-driving technology may change this work over time",
 }
 
 JOB_ZONE_TRAINING = {
@@ -179,7 +199,57 @@ def human_anchors(context: pd.DataFrame, activities: pd.DataFrame) -> pd.DataFra
     return a
 
 
-def explain(phrases: list[str], exposure: float, exposed_task: str | None) -> list[str]:
+def _feature(df: pd.DataFrame, scale: str, needle: str) -> pd.Series:
+    sel = df[(df["Scale ID"] == scale) & df["Element Name"].str.contains(needle, regex=False, na=False)]
+    if sel.empty:
+        log.warning("O*NET element not found: %s", needle)
+        return pd.Series(dtype=float)
+    return ((sel.groupby("O*NET-SOC Code")["Data Value"].mean() - 1) / 4).clip(0, 1)
+
+
+def _above_typical(s: pd.Series, quantile: float) -> pd.Series:
+    """0 up to the given quantile, then rising to 1 at the maximum."""
+    q = s.quantile(quantile)
+    span = s.max() - q
+    return ((s - q).clip(lower=0) / span) if span > 0 else s * 0
+
+
+def automation_factors(context: pd.DataFrame, activities: pd.DataFrame) -> pd.DataFrame:
+    """R: routine physical work in controlled settings (robots); V: driving-centered work (self-driving)."""
+    f = {
+        "freedom": _feature(context, "CX", "Freedom to Make Decisions"),
+        "determine": _feature(context, "CX", "Determine Tasks"),
+        "solve": _feature(activities, "IM", "Making Decisions and Solving"),
+        "creative": _feature(activities, "IM", "Thinking Creatively"),
+        "handle": _feature(activities, "IM", "Handling and Moving"),
+        "physical": _feature(activities, "IM", "Performing General Physical"),
+        "repetitive": _feature(context, "CX", "Repetitive Motions"),
+        "indoor": _feature(context, "CX", "Indoors, Environmentally Controlled"),
+        "pace": _feature(context, "CX", "Pace Determined"),
+        "repeat": _feature(context, "CX", "Importance of Repeating"),
+        "outdoor": _feature(context, "CX", "Outdoors, Exposed"),
+        "care": _feature(activities, "IM", "Assisting and Caring"),
+        "vehicle": _feature(context, "CX", "In an Enclosed Vehicle"),
+        "operate": _feature(activities, "IM", "Operating Vehicles"),
+        "violent": _feature(context, "CX", "Violent or Physically"),
+        "conflict": _feature(context, "CX", "Conflict Situations"),
+        "lead": _feature(context, "CX", "Coordinate or Lead"),
+        "repair": _feature(activities, "IM", "Repairing and Maintaining Mechanical"),
+    }
+    f = pd.DataFrame(f)
+    f = f.fillna(f.median(numeric_only=True))
+    autonomy = f[["freedom", "determine", "solve", "creative"]].mean(axis=1)
+    physical = f[["handle", "physical", "repetitive"]].mean(axis=1)
+    structured = (f["indoor"] + f["pace"] + f["repeat"]) / 3 * (1 - f["outdoor"])
+    robot = physical * (1 - autonomy) * structured * (1 - f["care"])
+    driving = f["vehicle"] * f["operate"] * (1 - f[["violent", "care", "lead", "conflict", "repair"]].max(axis=1))
+    out = pd.DataFrame({"R": _above_typical(robot, 0.6), "V": _above_typical(driving, 0.8)})
+    out.index.name = "code"
+    return out
+
+
+def explain(phrases: list[str], exposure: float, exposed_task: str | None,
+            robot: float = 0.0, driving: float = 0.0) -> list[str]:
     reasons = []
     if len(phrases) >= 2:
         reasons.append(f"Stays human: {phrases[0]} and {phrases[1]}")
@@ -194,6 +264,10 @@ def explain(phrases: list[str], exposure: float, exposed_task: str | None) -> li
         reasons.append(f"AI can help with tasks like: {task}")
     reasons.append(f"AI tools can speed up about {pct}% of this job's tasks today" if pct > 0
                    else "Very few of this job's tasks can be done by AI tools today")
+    if robot >= 0.3:
+        reasons.append(AUTOMATION_REASONS["robot"])
+    if driving >= 0.3:
+        reasons.append(AUTOMATION_REASONS["driving"])
     return reasons
 
 
@@ -466,8 +540,11 @@ def build(onet_dir: Path, exposure_path: Path, out_dirs: tuple[Path, ...] = (PKG
 
     occ = base.merge(exp, on="code", how="inner").merge(anchors[["H"]], left_on="code", right_index=True, how="left")
     occ = occ.merge(zones, on="code", how="left")
+    occ = occ.merge(automation_factors(d["context"], d["activities"]), left_on="code", right_index=True, how="left")
+    occ[["R", "V"]] = occ[["R", "V"]].fillna(0)
     occ["H"] = occ["H"].fillna(occ["H"].median())
-    occ["composite"] = 0.6 * (1 - occ["exposure"]) + 0.4 * occ["H"]
+    occ["composite"] = (0.5 * (1 - occ["exposure"]) + 0.5 * occ["H"]
+                        - ROBOT_WEIGHT * occ["R"] - DRIVING_WEIGHT * occ["V"])
     occ["score"] = (5 + 90 * occ["composite"].rank(pct=True, method="average")).round().astype(int)
     occ["band"] = occ["score"].map(band_for)
     occ["confidence"] = np.where((occ["n_tasks"] >= 8) & occ["code"].isin(anchors.index), "high", "medium")
@@ -482,6 +559,8 @@ def build(onet_dir: Path, exposure_path: Path, out_dirs: tuple[Path, ...] = (PKG
             # keyboards count as "using your hands" in O*NET; only call it hands-on with real physical work
             phrases = [p for p, v in row.items()
                        if v >= 0.7 and not (p.startswith("hands-on") and physical < 0.5)][:2]
+        if r.score < 30:  # "stays human" reads oddly on a job AI is reshaping fast
+            phrases = []
         title = display.get(r.code) or _singular_title(r.title)
         records.append({
             "code": r.code,
@@ -494,7 +573,7 @@ def build(onet_dir: Path, exposure_path: Path, out_dirs: tuple[Path, ...] = (PKG
             "job_zone": None if pd.isna(r.job_zone) else int(r.job_zone),
             "training": JOB_ZONE_TRAINING.get(None if pd.isna(r.job_zone) else int(r.job_zone)),
             "confidence": r.confidence,
-            "reasons": explain(phrases, float(r.exposure), r.exposed_task),
+            "reasons": explain(phrases, float(r.exposure), r.exposed_task, float(r.R), float(r.V)),
         })
     occ_out = pd.DataFrame(records).sort_values("code")
 

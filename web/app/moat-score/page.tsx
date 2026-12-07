@@ -67,12 +67,18 @@ export default function MoatScorePage() {
         <li>
           <strong>What keeps people essential.</strong> From O*NET&apos;s work-context and work-activity ratings, we take
           each occupation&apos;s three strongest human anchors: hands-on work with tools, close contact with people,
-          caring for others, responsibility for safety, outdoor or hazardous settings, and repairing equipment.
+          caring for others, responsibility for safety, outdoor or hazardous settings, repairing equipment, handling
+          conflict, and leading or coaching people.
         </li>
         <li>
-          <strong>Combining them.</strong> 60% weight on how little of the work AI can do, 40% on the human anchors. The
-          result is ranked against all occupations, so a score of 80 means the work is more protected than about 80% of
-          occupations.
+          <strong>Robots and self-driving vehicles.</strong> Routine physical work in controlled settings, like
+          factory lines and sorting, lose points because robots are advancing fastest there. Hands-on care for people
+          is exempt. Jobs built mainly around driving lose some points for self-driving technology.
+        </li>
+        <li>
+          <strong>Combining them.</strong> Equal weight on how little of the work AI can do and on the human anchors,
+          minus the automation factors. The result is ranked against all occupations, so a score of 80 means the work is
+          more protected than about 80% of occupations.
         </li>
         <li>
           <strong>Adjusting for each posting.</strong> Each job title is matched to its occupation using O*NET&apos;s
@@ -114,9 +120,8 @@ export default function MoatScorePage() {
       <h2>What the score doesn&apos;t capture yet</h2>
       <ul>
         <li>
-          It measures exposure to AI tools that work with text, data and images. It doesn&apos;t yet account for robots
-          and self-driving vehicles, so some warehouse, food-prep and driving jobs may score higher than their long-term
-          outlook.
+          AI exposure comes from research on AI tools that work with text, data and images. Our robotics and
+          self-driving adjustments are estimates from O*NET work traits, not forecasts of when those technologies arrive.
         </li>
         <li>
           Scores are relative to other occupations, not a forecast of how many jobs will exist. Even high-scoring jobs

@@ -217,7 +217,7 @@ STATS_QUERIES = {
                                                    where is_active and state is null
                                                    group by 1 order by 2 desc limit 10""",
     "Sample titles scored by fallback rules": """select title, moat_score from jobs
-                                                 where is_active and moat_model_version not like 'v1%'
+                                                 where is_active and moat_model_version like 'v0%'
                                                  order by random() limit 40""",
 }
 

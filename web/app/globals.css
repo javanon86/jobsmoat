@@ -397,3 +397,8 @@ a.program:hover { border-color: var(--teal); }
   .band-grid { grid-template-columns: 1fr; }
   .prose-page { padding: 26px 22px; }
 }
+
+.signup-note { margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
+.signup-note a { color: inherit; text-decoration: underline; }
+.footer-links a { color: inherit; }
+.prose-page h2 { margin-top: 28px; font-size: 20px; }

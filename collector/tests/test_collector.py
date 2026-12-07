@@ -286,13 +286,26 @@ def test_index_scores_make_sense():
     assert electrician.soc_code == "47-2111.00" and electrician.moat_band == "strong"
     assert csr.soc_code == "43-4051.00" and csr.moat_band == "exposed"
     assert developer.moat_score < electrician.moat_score
-    assert electrician.moat_model_version.startswith("v1")
+    assert electrician.moat_model_version.startswith("v2")
     assert any(r.startswith("Stays human") for r in electrician.moat_reasons)
 
 
 def test_index_handles_abbreviations_and_noise():
     assert indexed("Sr. HVAC Tech").soc_code == "49-9021.00"
     assert indexed("Cust Svc Rep - Remote").soc_code == "43-4051.00"
+
+
+def test_calibration_keeps_people_jobs_up_and_routine_jobs_down():
+    from jobsmoat_collector.index import get_index
+
+    occ = get_index().occupations
+    score = lambda code: occ[code]["score"]
+    assert score("29-1141.00") >= 60  # registered nurses
+    assert score("33-3051.00") >= 65  # police patrol officers
+    assert score("47-2111.00") >= 80 and score("47-2181.00") >= 80  # electricians, roofers
+    assert score("53-3032.00") < score("47-2111.00") - 20  # truck drivers: self-driving factor
+    assert score("51-6031.00") < 55  # sewing machine operators: robotics factor
+    assert score("43-4051.00") < 25  # customer service representatives
 
 
 def test_rescore_fills_city_and_updates_scores():

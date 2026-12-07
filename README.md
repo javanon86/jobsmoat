@@ -39,7 +39,7 @@ The training finder lists local programs and apprenticeships for any job. It app
 
 **About alert emails.** Indeed, LinkedIn and similar sites forbid automated collection and reuse of their listings in their terms. To keep exposure low, the email reader stores only the title, company, location, any salary line and a clean link back to the original posting. It never stores descriptions, and every job sends people to the source site to apply. You can turn it off anytime by setting the repository variable `EMAIL_ALERTS_ENABLED` to `false`. Talk to a lawyer before relying on this source at scale.
 
-## The JobsMoat Index and Moat Score (v1)
+## The JobsMoat Index and Moat Score (v2)
 
 Every job gets a **Moat Score** from 5 to 95: **75+** strong moat, **55–74** moderate, **under 55** high AI impact. The site lists every job, highest score first. The full method is on the site's "How the Moat Score works" page.
 
@@ -47,7 +47,8 @@ Every job gets a **Moat Score** from 5 to 95: **75+** strong moat, **55–74** m
 
 1. **AI exposure:** the importance-weighted share of the occupation's tasks that AI tools can speed up. Task ratings come from "GPTs are GPTs" (Eloundou et al., 2023), averaging the human and model labels.
 2. **Human anchors:** the occupation's three strongest traits that keep people essential (hands-on work, close contact, caring for others, safety responsibility, outdoor or hazardous settings, repair), from O*NET Work Context and Work Activities.
-3. **Score:** 0.6 × (1 − exposure) + 0.4 × anchors, ranked against all occupations and mapped to 5–95.
+3. **Automation (v2):** a robotics factor for routine physical work in controlled settings with little decision-making (hands-on care exempt), and a self-driving factor for driving-centered jobs (exempt when people, safety, leadership or repair dominate).
+4. **Score:** 0.5 × (1 − exposure) + 0.5 × anchors − 0.25 × robotics − 0.15 × self-driving, ranked against all occupations and mapped to 5–95.
 
 **Postings:** each job title is matched to an occupation using O*NET's 40,000+ job titles (`index/titles.py`; the site's `web/lib/titles.ts` is identical, and a test checks they agree). Postings gain points for licensed and senior roles and lose points for entry-level and remote work. Titles that don't match fall back to the v0 rules (`moat/score.py`).
 
@@ -70,7 +71,7 @@ python -m jobsmoat_collector build-index --onet path/to/db_31_0_excel --exposure
 
 This writes `collector/jobsmoat_collector/data/index/` and `web/data/index/`; commit both. The collector workflow copies occupations into the database on every run (`load-index`).
 
-**Known limits:** the exposure data covers AI tools for text, data and images, not robotics or self-driving vehicles. Scores are relative to other occupations. Data comes from O*NET 31.0 (USDOL/ETA, CC BY 4.0) and GPTs-are-GPTs (MIT); keep the attribution in the site footer.
+**Known limits:** the exposure data covers AI tools for text, data and images; the robotics and self-driving factors are estimates from O*NET work traits. Scores are relative to other occupations. Data comes from O*NET 31.0 (USDOL/ETA, CC BY 4.0) and GPTs-are-GPTs (MIT); keep the attribution in the site footer.
 
 ## Check your job (`/my-moves`)
 
