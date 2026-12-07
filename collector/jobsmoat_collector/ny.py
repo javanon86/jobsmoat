@@ -59,7 +59,7 @@ def locate(city: Optional[str], county: Optional[str] = None,
         c = clean_county(_places().get(city.strip().lower()))
     if c:
         return c, COUNTY_REGION[c.lower()]
-    for text in (city, location_text):
+    for text in (city, county, location_text):
         if text:
             low = text.lower()
             for alias, region in REGION_ALIASES.items():
