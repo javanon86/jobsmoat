@@ -59,8 +59,9 @@ class Settings:
 
     adzuna_app_id: Optional[str] = field(default_factory=lambda: _env("ADZUNA_APP_ID"))
     adzuna_app_key: Optional[str] = field(default_factory=lambda: _env("ADZUNA_APP_KEY"))
-    # free tier is about 1,000 calls a month: 4 runs a day x 30 days x 8 = 960
-    adzuna_calls_per_run: int = field(default_factory=lambda: int(_env("ADZUNA_CALLS_PER_RUN", "8")))
+    # sized for Adzuna "API Access" (5,000 a month, 2,000 a week, 500 a day):
+    # 4 runs a day x 38 = 152 a day, 1,064 a week, 4,712 in a 31-day month
+    adzuna_calls_per_run: int = field(default_factory=lambda: int(_env("ADZUNA_CALLS_PER_RUN", "38")))
 
     email_alerts_enabled: bool = field(default_factory=lambda: _flag("EMAIL_ALERTS_ENABLED", True))
     imap_host: str = field(default_factory=lambda: _env("ALERTS_IMAP_HOST", "imap.gmail.com"))

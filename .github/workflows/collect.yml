@@ -39,6 +39,7 @@ jobs:
           USAJOBS_USER_AGENT_EMAIL: ${{ secrets.USAJOBS_USER_AGENT_EMAIL }}
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          ADZUNA_CALLS_PER_RUN: ${{ vars.ADZUNA_CALLS_PER_RUN }}
           ALERTS_IMAP_USER: ${{ secrets.ALERTS_IMAP_USER }}
           ALERTS_IMAP_PASSWORD: ${{ secrets.ALERTS_IMAP_PASSWORD }}
           EMAIL_ALERTS_ENABLED: ${{ vars.EMAIL_ALERTS_ENABLED || 'true' }}
