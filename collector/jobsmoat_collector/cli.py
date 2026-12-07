@@ -4,6 +4,9 @@
   jobsmoat-collect sync-boards             copy data/boards.csv into employer_boards
   jobsmoat-collect run                     run every configured source
   jobsmoat-collect run --sources ats,email --dry-run --out jobs.json
+  jobsmoat-collect run --sources ats --ats workday --shard 0/4   one slice of the Workday boards
+  jobsmoat-collect discover-boards         find employer boards in Common Crawl (switched off)
+  jobsmoat-collect check-boards --ats greenhouse   count New York jobs; switch boards on or off
   jobsmoat-collect score "Journeyman Electrician"
   jobsmoat-collect export-rules            refresh web/data/moat-rules.json after editing the scorer
   jobsmoat-collect build-index --onet DIR --exposure FILE   rebuild the JobsMoat Index from O*NET
@@ -28,11 +31,12 @@ from .normalize import US_STATES, finalize
 from .sources.adzuna import AdzunaSource
 from .sources.ats_boards import ATSBoardsSource
 from .sources.email_alerts import EmailAlertsSource
+from .sources.gov import NYCJobsSource, StateJobsSource
 from .sources.usajobs import USAJobsSource
 
 log = logging.getLogger("jobsmoat")
 
-ALL_SOURCES = ("usajobs", "adzuna", "ats", "email")
+ALL_SOURCES = ("usajobs", "adzuna", "ats", "email", "nycjobs", "statejobs")
 
 
 def rotate(terms: list[str], limit: int) -> list[str]:
@@ -43,7 +47,8 @@ def rotate(terms: list[str], limit: int) -> list[str]:
     return (terms + terms)[start:start + limit]
 
 
-def build_sources(settings: Settings, wanted: set[str], conn=None):
+def build_sources(settings: Settings, wanted: set[str], conn=None, ats: Optional[list[str]] = None,
+                  shard: Optional[tuple[int, int]] = None):
     terms = rotate(load_search_terms(), settings.max_keywords)
     sources = []
     if "usajobs" in wanted:
@@ -65,13 +70,23 @@ def build_sources(settings: Settings, wanted: set[str], conn=None):
         else:
             log.info("Skipping Adzuna: set ADZUNA_APP_ID and ADZUNA_APP_KEY")
     if "ats" in wanted:
-        boards = {(b.ats, b.token): b for b in load_boards_csv()}
+        from .discovery import in_shard
+
+        boards = {(b.ats, b.token): b for b in load_boards_csv() if not ats or b.ats in ats}
         if conn is not None:
-            boards.update({(b.ats, b.token): b for b in db.load_boards(conn)})
-        if boards:
-            sources.append(ATSBoardsSource(list(boards.values())))
+            boards.update({(b.ats, b.token): b for b in db.load_boards(conn, ats)})
+        chosen = [b for b in boards.values() if in_shard(f"{b.ats}/{b.token}", shard)]
+        if chosen:
+            known = db.active_source_ids(conn, "workday") if conn is not None else frozenset()
+            sources.append(ATSBoardsSource(chosen, known=known))
+            log.info("Employer boards this run: %d", len(chosen))
         else:
             log.info("Skipping employer boards: none listed in boards.csv or employer_boards")
+    if "nycjobs" in wanted:
+        sources.append(NYCJobsSource())
+    if "statejobs" in wanted:
+        known = db.active_source_ids(conn, "statejobs") if conn is not None else frozenset()
+        sources.append(StateJobsSource(known=known))
     if "email" in wanted:
         if settings.email_alerts_enabled and settings.imap_user and settings.imap_password:
             sources.append(EmailAlertsSource(settings.imap_host, settings.imap_user,
@@ -121,7 +136,9 @@ def cmd_run(args, settings: Settings) -> int:
 
     all_jobs: list[Job] = []
     failures = 0
-    for source in build_sources(settings, wanted, conn):
+    shard = _parse_shard(args.shard) if getattr(args, "shard", None) else None
+    ats = [a.strip() for a in args.ats.split(",")] if getattr(args, "ats", None) else None
+    for source in build_sources(settings, wanted, conn, ats=ats, shard=shard):
         run_id = db.start_run(conn, source.name) if conn else None
         fetched = upserted = deactivated = 0
         try:
@@ -129,9 +146,19 @@ def cmd_run(args, settings: Settings) -> int:
             fetched = len(jobs)
             if conn:
                 upserted = db.upsert_jobs(conn, jobs)
+                touched = getattr(source, "touched_ids", set())
                 if isinstance(source, ATSBoardsSource):
-                    seen = {j.source_job_id for j in jobs}
+                    db.touch_jobs(conn, "workday", touched)
+                    seen = {j.source_job_id for j in jobs} | touched
                     deactivated = db.deactivate_missing_from_boards(conn, source.completed_boards, seen)
+                elif getattr(source, "complete", False):
+                    db.touch_jobs(conn, source.job_source, touched)
+                    seen = {j.source_job_id for j in jobs if j.source == source.job_source} | touched
+                    active = len(db.active_source_ids(conn, source.job_source))
+                    if seen and len(seen) >= 0.5 * active:
+                        deactivated = db.close_missing(conn, source.job_source, seen)
+                    else:
+                        log.warning("%s: only %d of %d active jobs seen; not closing any", source.name, len(seen), active)
                 db.finish_run(conn, run_id, fetched, upserted, deactivated)
             all_jobs.extend(jobs)
             log.info("%s: %d jobs (%d upserted, %d closed)", source.name, fetched, upserted, deactivated)
@@ -160,6 +187,56 @@ def cmd_run(args, settings: Settings) -> int:
             json.dump([j.to_dict() for j in all_jobs], fh, indent=2, default=str)
         log.info("Wrote %d jobs to %s", len(all_jobs), args.out)
     return 1 if failures else 0
+
+
+def _parse_shard(text: str) -> tuple[int, int]:
+    i, n = (int(x) for x in text.split("/"))
+    if not 0 <= i < n:
+        raise SystemExit("--shard must look like 0/4")
+    return i, n
+
+
+def cmd_discover_boards(args, settings: Settings) -> int:
+    """Find employer boards on Common Crawl and store them switched off."""
+    from .discovery import harvest
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    ats_list = [a.strip() for a in args.ats.split(",")]
+    found = harvest(ats_list, crawls=args.crawls)
+    with db.connect(settings.database_url) as conn:
+        for ats, counts in found.items():
+            log.info("%s: %d boards found, stored %d", ats, len(counts), db.add_board_candidates(conn, ats, dict(counts)))
+    return 0
+
+
+def cmd_check_boards(args, settings: Settings) -> int:
+    """Count New York jobs on boards not checked lately; switch each on when it has any."""
+    from .discovery import check_boards, in_shard
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    shard = _parse_shard(args.shard) if args.shard else None
+    totals = {"checked": 0, "with_ny": 0, "ny_jobs": 0, "problems": 0}
+    with db.connect(settings.database_url) as conn:
+        boards = [b for b in db.boards_to_check(conn, args.ats, args.stale_days, args.limit)
+                  if in_shard(f"{b.ats}/{b.token}", shard)]
+        log.info("%s: checking %d boards", args.ats, len(boards))
+        for board, ny, total, name, problem in check_boards(boards):
+            db.record_board_check(conn, board, ny, total, name, problem)
+            totals["checked"] += 1
+            totals["problems"] += bool(problem)
+            if ny:
+                totals["with_ny"] += 1
+                totals["ny_jobs"] += ny
+                log.info("%s/%s: %d New York jobs of %d", board.ats, board.token, ny, total)
+            if problem and "blocked" in problem and board.ats == "workday" and "429" in problem:
+                log.warning("Workday is rate limiting us; stopping this shard early")
+                break
+    log.info("%s summary: %s", args.ats, totals)
+    return 0
 
 
 def cmd_init_db(args, settings: Settings) -> int:
@@ -228,6 +305,11 @@ def cmd_load_index(args, settings: Settings) -> int:
 
 
 STATS_QUERIES = {
+    "Database size (Supabase free plan holds 500 MB)": """select pg_size_pretty(pg_database_size(current_database())),
+                       (select count(*) from jobs) as all_jobs, (select count(*) from jobs where is_active) as live_jobs""",
+    "Employer boards (found / checked / with New York jobs / on)": """select ats, count(*), count(checked_at),
+                       count(*) filter (where ny_jobs > 0), count(*) filter (where enabled), coalesce(sum(ny_jobs), 0)
+                       from employer_boards group by 1 order by 1""",
     "Jobs by band": """select moat_band, count(*), round(avg(moat_score)) from jobs where is_active
                        group by 1 order by 3 desc""",
     "Jobs by source and scoring model": """select source, moat_model_version, count(*) from jobs where is_active
@@ -344,9 +426,21 @@ def main(argv=None) -> int:
     run.add_argument("--sources", help=f"comma-separated subset of: {', '.join(ALL_SOURCES)}")
     run.add_argument("--dry-run", action="store_true", help="fetch and score but don't write to the database")
     run.add_argument("--out", help="also write the scored jobs to this JSON file")
+    run.add_argument("--ats", help="only these hiring systems for employer boards, e.g. workday")
+    run.add_argument("--shard", help="one slice of the employer boards, e.g. 0/4")
     run.set_defaults(func=cmd_run)
 
     sub.add_parser("init-db", help="create database tables").set_defaults(func=cmd_init_db)
+    disc = sub.add_parser("discover-boards", help="find employer boards in Common Crawl (stored switched off)")
+    disc.add_argument("--ats", default="greenhouse,lever,ashby,workday")
+    disc.add_argument("--crawls", type=int, default=2, help="how many recent monthly crawls to read")
+    disc.set_defaults(func=cmd_discover_boards)
+    chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")
+    chk.add_argument("--ats", required=True, choices=["greenhouse", "lever", "ashby", "workday"])
+    chk.add_argument("--shard", help="one slice, e.g. 0/4")
+    chk.add_argument("--stale-days", type=int, default=30)
+    chk.add_argument("--limit", type=int, default=20000)
+    chk.set_defaults(func=cmd_check_boards)
     sub.add_parser("sync-boards", help="load data/boards.csv into the database").set_defaults(func=cmd_sync_boards)
 
     bi = sub.add_parser("build-index", help="rebuild the JobsMoat Index from O*NET + AI-exposure data")

@@ -191,11 +191,78 @@ def load_occupations(conn: psycopg.Connection, occupations: list[dict]) -> int:
     return len(occupations)
 
 
-def load_boards(conn: psycopg.Connection) -> list[Board]:
+def load_boards(conn: psycopg.Connection, ats: Optional[list[str]] = None) -> list[Board]:
     rows = conn.execute(
-        "select ats, board_token, company_name from employer_boards where enabled order by ats, board_token"
+        "select ats, board_token, company_name from employer_boards where enabled "
+        "and (%s::text[] is null or ats = any(%s::text[])) order by ats, board_token",
+        (ats, ats),
     ).fetchall()
     return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]
+
+
+def add_board_candidates(conn: psycopg.Connection, ats: str, counts: dict[str, int]) -> int:
+    """Store newly found boards switched off until `check-boards` sees New York jobs on them."""
+    rows = [(ats, tok, tok.split("/")[0], n) for tok, n in counts.items()]
+    with conn.cursor() as cur:
+        cur.executemany(
+            "insert into employer_boards (ats, board_token, company_name, enabled, found_via, seen_pages) "
+            "values (%s, %s, %s, false, 'common_crawl', %s) "
+            "on conflict (ats, board_token) do update set seen_pages = excluded.seen_pages",
+            rows,
+        )
+    conn.commit()
+    return len(rows)
+
+
+def boards_to_check(conn: psycopg.Connection, ats: str, stale_days: int, limit: int) -> list[Board]:
+    rows = conn.execute(
+        "select ats, board_token, company_name from employer_boards "
+        "where ats = %s and found_via <> 'manual' "
+        "and (checked_at is null or checked_at < now() - make_interval(days => %s)) "
+        "order by checked_at nulls first, seen_pages desc nulls last limit %s",
+        (ats, stale_days, limit),
+    ).fetchall()
+    return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]
+
+
+def record_board_check(conn: psycopg.Connection, board: Board, ny_jobs: Optional[int], total: int,
+                       name: Optional[str], problem: Optional[str]) -> None:
+    conn.execute(
+        "update employer_boards set checked_at = now(), ny_jobs = %s, total_jobs = %s, check_problem = %s, "
+        "company_name = coalesce(%s, company_name), "
+        "enabled = case when %s::int is null then enabled else %s::int > 0 end "
+        "where ats = %s and board_token = %s and found_via <> 'manual'",
+        (ny_jobs, total, problem, name, ny_jobs, ny_jobs, board.ats, board.token),
+    )
+    conn.commit()
+
+
+def active_source_ids(conn: psycopg.Connection, source: str) -> frozenset:
+    rows = conn.execute("select source_job_id from jobs where source = %s and is_active", (source,)).fetchall()
+    return frozenset(r[0] for r in rows)
+
+
+def touch_jobs(conn: psycopg.Connection, source: str, ids: Iterable[str]) -> int:
+    """Mark jobs as seen in this run without rewriting them."""
+    ids = list(ids)
+    if not ids:
+        return 0
+    n = conn.execute(
+        "update jobs set last_seen_at = now(), is_active = true where source = %s and source_job_id = any(%s)",
+        (source, ids),
+    ).rowcount
+    conn.commit()
+    return n
+
+
+def close_missing(conn: psycopg.Connection, source: str, seen_ids: set[str]) -> int:
+    """For complete feeds: close the source's active jobs that weren't in this run."""
+    n = conn.execute(
+        "update jobs set is_active = false where source = %s and is_active and not (source_job_id = any(%s))",
+        (source, list(seen_ids)),
+    ).rowcount
+    conn.commit()
+    return n
 
 
 def sync_boards(conn: psycopg.Connection, boards: list[Board]) -> int:

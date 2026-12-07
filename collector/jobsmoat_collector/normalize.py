@@ -205,3 +205,63 @@ def finalize(job: Job) -> Job:
         job.salary_min, job.salary_max = job.salary_max, job.salary_min
     job.dedupe_key = make_dedupe_key(job.title, job.company, job.city, job.state, job.location_text)
     return job
+
+
+# ----------------------------------------------------------------------------- pay written in text
+
+_PAY_RANGE = re.compile(
+    r"\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,2})?)\s*(k\b)?"          # $62,868 or $28.50 or $85k
+    r"\s*(?:-|–|—|to)\s*"
+    r"\$?\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,2})?)\s*(k\b)?"
+    r"(?:\s*(?:USD|usd))?"
+    r"\s*(?:per|/|an|a|an?\s+)?\s*(hour|hr|hourly|year|yr|annually|annual|annum|week|month|day|daily)?",
+    re.I,
+)
+_PERIOD_WORDS = {"hour": "hour", "hr": "hour", "hourly": "hour", "year": "year", "yr": "year",
+                 "annually": "year", "annual": "year", "annum": "year", "week": "week",
+                 "month": "month", "day": "day", "daily": "day"}
+
+
+def parse_pay_text(text: Optional[str]) -> tuple[Optional[float], Optional[float], Optional[str]]:
+    """First pay range written in a job description, e.g. "$28.50 - $34.00 per hour" or
+    "$85K–$105K". New York's pay transparency law means most New York postings have one.
+    Returns (min, max, period) or (None, None, None)."""
+    if not text:
+        return None, None, None
+    for m in _PAY_RANGE.finditer(text):
+        lo = float(m.group(1).replace(",", "")) * (1000 if m.group(2) else 1)
+        hi = float(m.group(3).replace(",", "")) * (1000 if m.group(4) or (m.group(2) and float(m.group(3).replace(",", "")) < 1000) else 1)
+        if lo <= 0 or hi < lo or hi > 5 * lo:
+            continue
+        period = _PERIOD_WORDS.get((m.group(5) or "").lower())
+        if period is None:
+            period = "hour" if hi < 300 else "year" if hi >= 15000 else None
+        if period is None:
+            continue
+        if period == "hour" and not (7 <= lo <= 500):
+            continue
+        if period == "year" and not (15000 <= lo <= 2_000_000):
+            continue
+        return lo, hi, period
+    return None, None, None
+
+
+_WD_LOCATION = re.compile(
+    r"^(?:US|USA|U\.S\.|United States(?: of America)?)\s*[-,]\s*([A-Za-z .]+?)\s*[-,]\s*(.+)$", re.I)
+
+
+def parse_workday_location(text: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """Workday style locations: "United States - New York - Rochester", "USA-NY-New York",
+    "US, NY, Albany". Returns (city, state) or (None, None) when the form isn't one of these."""
+    text = clean_text(text)
+    if not text:
+        return None, None
+    m = _WD_LOCATION.match(text)
+    if not m:
+        return None, None
+    state_part = m.group(1).strip()
+    state = state_part.upper() if state_part.upper() in STATE_CODES else US_STATES.get(state_part.lower())
+    if not state:
+        return None, None
+    city = re.split(r"\s*[-,]\s*", m.group(2).strip())[0]
+    return clean_text(city), state

@@ -1,0 +1,59 @@
+name: Discover employer boards (monthly)
+
+# 1. Find employer job boards captured by Common Crawl and store them switched off.
+# 2. Read each board once: boards with New York jobs are switched on for the daily run.
+#    Boards are re-checked every 30 days.
+on:
+  schedule:
+    - cron: "23 6 3 * *"   # the 3rd of each month
+  workflow_dispatch:
+    inputs:
+      skip_harvest:
+        description: "Only re-check boards already found (true/false)"
+        required: false
+        default: "false"
+
+jobs:
+  harvest:
+    if: ${{ github.event.inputs.skip_harvest != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e collector
+      - name: Find boards in Common Crawl
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector discover-boards --crawls 2
+
+  check:
+    needs: harvest
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: greenhouse-0, args: "--ats greenhouse --shard 0/2" }
+          - { name: greenhouse-1, args: "--ats greenhouse --shard 1/2" }
+          - { name: lever,        args: "--ats lever" }
+          - { name: ashby,        args: "--ats ashby" }
+          - { name: workday-0,    args: "--ats workday --shard 0/2" }
+          - { name: workday-1,    args: "--ats workday --shard 1/2" }
+    name: check ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e collector
+      - name: Count New York jobs on each board
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector check-boards ${{ matrix.args }}

@@ -13,7 +13,10 @@ SOURCE_PRIORITY = {
     "greenhouse": 3,
     "lever": 3,
     "ashby": 3,
+    "workday": 3,
     "usajobs": 3,
+    "nycjobs": 3,
+    "statejobs": 3,
     "adzuna": 2,
 }
 EMAIL_PRIORITY = 1

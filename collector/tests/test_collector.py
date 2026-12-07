@@ -413,3 +413,154 @@ def test_website_title_matcher_matches_python():
         assert normalize(title) == js_key, title
         assert (py.code if py else None) == js_code, title
         assert (round(py.score, 6) if py else None) == js_score, title
+
+
+# ----------------------------------------------------------------------------- free web collector
+
+from datetime import date as _date
+
+from jobsmoat_collector.discovery import in_shard, token_from_url
+from jobsmoat_collector.normalize import parse_pay_text, parse_workday_location
+from jobsmoat_collector.sources.ats_boards import (apply_workday_detail, parse_workday_posting,
+                                                   workday_ny_facets, workday_public)
+from jobsmoat_collector.sources.gov import agency_name, parse_nyc_rows, parse_state_detail, parse_state_table, state_agency
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Pay range: $28.50 - $34.00 per hour", (28.5, 34.0, "hour")),
+    ("The salary range is $62,868 – $72,298.", (62868, 72298, "year")),
+    ("$85K–$105K annually", (85000, 105000, "year")),
+    ("401k match and a $500 sign-on bonus", (None, None, None)),
+])
+def test_pay_written_in_text(text, expected):
+    assert parse_pay_text(text) == expected
+
+
+def test_workday_locations():
+    assert parse_workday_location("United States - New York - Rochester") == ("Rochester", "NY")
+    assert parse_workday_location("USA-NY-New York") == ("New York", "NY")
+    assert parse_workday_location("Remote") == (None, None)
+
+
+@pytest.mark.parametrize("ats,url,token", [
+    ("greenhouse", "https://boards.greenhouse.io/acmehvac/jobs/4012345", "acmehvac"),
+    ("greenhouse", "https://boards.greenhouse.io/embed/job_board?for=NorthwellHealth", "northwellhealth"),
+    ("greenhouse", "https://job-boards.greenhouse.io/robots.txt", None),
+    ("lever", "https://jobs.lever.co/PipeWorks/2b1c-uuid", "pipeworks"),
+    ("ashby", "https://jobs.ashbyhq.com/Ramp/abc", "Ramp"),
+    ("workday", "https://pfizer.wd1.myworkdayjobs.com/en-US/PfizerCareers/job/United-States---New-York/Nurse_R123", "pfizer/wd1/PfizerCareers"),
+    ("workday", "https://nyp.wd1.myworkdayjobs.com/wday/cxs/nyp/nypcareers/jobs", None),
+    ("workday", "https://example.com/careers", None),
+])
+def test_board_ids_from_captured_urls(ats, url, token):
+    assert token_from_url(ats, url) == token
+
+
+def test_shards_split_every_board_once():
+    keys = [f"greenhouse/b{i}" for i in range(200)]
+    seen = [k for i in range(4) for k in keys if in_shard(k, (i, 4))]
+    assert sorted(seen) == sorted(keys)
+
+
+WORKDAY_LIST = {
+    "total": 3,
+    "facets": [
+        {"facetParameter": "jobFamilyGroup", "values": [{"descriptor": "Nursing", "id": "f1", "count": 40}]},
+        {"facetParameter": "locationMainGroup", "values": [
+            {"facetParameter": "locations", "values": [
+                {"descriptor": "New York, NY", "id": "loc-nyc", "count": 2},
+                {"descriptor": "USA - New York - Rochester", "id": "loc-roc", "count": 1},
+                {"descriptor": "Boston, MA", "id": "loc-bos", "count": 9}]}]},
+    ],
+    "jobPostings": [
+        {"title": "Registered Nurse", "externalPath": "/job/New-York-NY/Registered-Nurse_R101",
+         "locationsText": "New York, NY", "postedOn": "Posted Today", "bulletFields": ["R101"]},
+        {"title": "HVAC Mechanic", "externalPath": "/job/USA---New-York---Rochester/HVAC-Mechanic_R102",
+         "locationsText": "2 Locations", "bulletFields": ["R102"]},
+    ],
+}
+
+
+def test_workday_finds_new_york_location_filters():
+    param, ids, count = workday_ny_facets(WORKDAY_LIST["facets"])
+    assert param == "locations" and ids == ["loc-nyc", "loc-roc"] and count == 3
+
+
+def test_workday_rows_and_detail():
+    board = Board("workday", "acme/wd5/External", "acme")
+    nurse = parse_workday_posting(WORKDAY_LIST["jobPostings"][0], board)
+    assert (nurse.city, nurse.state, nurse.source_job_id) == ("New York", "NY", "acme/wd5/External:R101")
+    assert nurse.url == workday_public("acme/wd5/External", "/job/New-York-NY/Registered-Nurse_R101")
+    hvac = parse_workday_posting(WORKDAY_LIST["jobPostings"][1], board)
+    assert hvac.state is None  # "2 Locations" needs the detail page
+    hvac = apply_workday_detail(hvac, {
+        "location": "Boston, MA", "additionalLocations": ["USA - New York - Rochester"],
+        "jobDescription": "<p>Maintain chillers. Pay: $32.00 - $41.50 per hour.</p>",
+        "timeType": "Full time", "startDate": "2026-12-01"})
+    assert (hvac.city, hvac.state) == ("Rochester", "NY")
+    assert (hvac.salary_min, hvac.salary_max, hvac.salary_period) == (32.0, 41.5, "hour")
+    assert hvac.employment_type == "full_time"
+
+
+def test_nyc_jobs_rows():
+    rows = [
+        {"job_id": "810533", "agency": "HOUSING PRESERVATION & DVLPMNT", "posting_type": "External",
+         "business_title": "Hearing Representative", "full_time_part_time_indicator": "F",
+         "salary_range_from": "62868", "salary_range_to": "72298", "salary_frequency": "Annual",
+         "work_location": "100 Gold Street", "job_description": "About the Agency: HPD.",
+         "posting_date": "2026-11-10T00:00:00.000", "post_until": "10-DEC-2026"},
+        {"job_id": "810533", "posting_type": "Internal", "business_title": "Hearing Representative"},
+        {"job_id": "700001", "posting_type": "External", "business_title": "Old job", "post_until": "01-JAN-2026"},
+    ]
+    (job,) = parse_nyc_rows(rows, today=_date(2026, 12, 7))
+    assert job.url == "https://cityjobs.nyc.gov/job/810533"
+    assert job.company == "NYC Housing Preservation & Development"
+    assert (job.salary_min, job.salary_max, job.salary_period, job.employment_type) == (62868, 72298, "year", "full_time")
+    assert agency_name("DEPT OF ENVIRONMENT PROTECTION") == "NYC Dept of Environment Protection"
+
+
+def test_state_jobs_table_and_detail():
+    rows = parse_state_table((FIXTURES / "statejobs_table.html").read_text())
+    assert [r["id"] for r in rows] == ["230254", "230225"]
+    assert rows[0]["county"] == "Herkimer"
+    job = parse_state_detail((FIXTURES / "statejobs_detail.html").read_text(), rows[0])
+    assert job.company == "NYS Department of Transportation"
+    assert (job.city, job.county, job.state) == ("Herkimer", "Herkimer", "NY")
+    assert (job.salary_min, job.salary_max, job.salary_period) == (37862, 46843, "year")
+    assert job.employment_type == "full_time" and job.workplace_type == "onsite"
+    assert job.description_snippet.startswith("Office Assistants perform")
+    assert state_agency("Office of Mental Health") == "NYS Office of Mental Health"
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+def test_board_discovery_and_complete_feeds_in_database():
+    from jobsmoat_collector import db
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists jobs, employer_boards, ingestion_runs, occupations cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    db.apply_schema(conn)
+
+    db.add_board_candidates(conn, "workday", {"acme/wd5/External": 12, "beta/wd1/Careers": 3})
+    db.add_board_candidates(conn, "greenhouse", {"coolair": 4})
+    assert db.load_boards(conn) == []  # found boards start switched off
+    todo = db.boards_to_check(conn, "workday", stale_days=30, limit=10)
+    assert [b.token for b in todo] == ["acme/wd5/External", "beta/wd1/Careers"]  # most-seen first
+    db.record_board_check(conn, todo[0], 7, 300, "Acme Health", None)
+    db.record_board_check(conn, todo[1], 0, 40, None, None)
+    on = db.load_boards(conn, ["workday"])
+    assert [(b.token, b.company_name) for b in on] == [("acme/wd5/External", "Acme Health")]
+    db.record_board_check(conn, todo[0], None, 0, None, "blocked: 429")  # unreadable: stays on
+    assert len(db.load_boards(conn, ["workday"])) == 1
+    assert db.boards_to_check(conn, "workday", stale_days=30, limit=10) == []
+
+    jobs = process(parse_nyc_rows([
+        {"job_id": str(i), "posting_type": "External", "business_title": f"Inspector {i}", "agency": "BUILDINGS"}
+        for i in range(4)]))
+    db.upsert_jobs(conn, jobs)
+    assert db.active_source_ids(conn, "nycjobs") == frozenset({"0", "1", "2", "3"})
+    assert db.touch_jobs(conn, "nycjobs", ["1"]) == 1
+    assert db.close_missing(conn, "nycjobs", {"0", "1", "2"}) == 1
+    assert db.active_source_ids(conn, "nycjobs") == frozenset({"0", "1", "2"})
+    conn.close()

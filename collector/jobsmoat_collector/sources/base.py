@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import time
+import urllib.robotparser
 from typing import Any, Iterable, Optional
+from urllib.parse import urlparse
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -14,7 +16,9 @@ from ..models import Job
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "JobsMoatCollector/0.1 (+https://jobsmoat.com)"
+# Every request names JobsMoat and links to a page that explains the crawler and how to opt out.
+USER_AGENT = "JobsMoatBot/1.0 (+https://jobsmoat.com/bot)"
+ROBOTS_AGENT = "JobsMoatBot"
 
 
 def make_session(extra_headers: Optional[dict] = None) -> requests.Session:
@@ -52,3 +56,48 @@ class Source:
 
     def fetch(self) -> Iterable[Job]:  # pragma: no cover - interface
         raise NotImplementedError
+
+
+class Robots:
+    """robots.txt rules per host, fetched once per run. Follows the usual conventions:
+    a missing robots.txt (4xx) allows everything; an error or rate limit (5xx, 429)
+    means stay away from that host for this run. Also reports any Crawl-delay."""
+
+    def __init__(self, session: requests.Session):
+        self.session = session
+        self._cache: dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
+        self._last_hit: dict[str, float] = {}
+
+    def _parser(self, host: str, scheme: str = "https") -> Optional[urllib.robotparser.RobotFileParser]:
+        if host not in self._cache:
+            rp = urllib.robotparser.RobotFileParser()
+            try:
+                resp = self.session.get(f"{scheme}://{host}/robots.txt", timeout=20)
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    log.warning("robots.txt for %s answered %s: skipping the host this run", host, resp.status_code)
+                    self._cache[host] = None
+                    return None
+                rp.parse(resp.text.splitlines() if resp.status_code == 200 else [])
+            except requests.RequestException as exc:
+                log.warning("robots.txt for %s failed (%s): skipping the host this run", host, exc)
+                self._cache[host] = None
+                return None
+            self._cache[host] = rp
+        return self._cache[host]
+
+    def allowed(self, url: str) -> bool:
+        u = urlparse(url)
+        rp = self._parser(u.netloc, u.scheme or "https")
+        return bool(rp and rp.can_fetch(ROBOTS_AGENT, url))
+
+    def wait(self, url: str, minimum: float = 1.0) -> None:
+        """Pause so this host sees at most one request per max(minimum, Crawl-delay) seconds."""
+        host = urlparse(url).netloc
+        rp = self._cache.get(host)
+        # Workday sites share one platform: pace them together, not per employer
+        key = "myworkdayjobs.com" if host.endswith(".myworkdayjobs.com") else host
+        delay = max(minimum, float((rp and rp.crawl_delay(ROBOTS_AGENT)) or 0))
+        elapsed = time.monotonic() - self._last_hit.get(key, 0.0)
+        if elapsed < delay:
+            time.sleep(delay - elapsed)
+        self._last_hit[key] = time.monotonic()

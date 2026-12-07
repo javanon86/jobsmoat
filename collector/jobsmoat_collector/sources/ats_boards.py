@@ -1,11 +1,15 @@
-"""Public employer job boards: Greenhouse, Lever and Ashby.
+"""Public employer job boards: Greenhouse, Lever, Ashby and Workday.
 
-These are the official, documented, unauthenticated APIs that power companies'
-own careers pages. Add companies to collector/boards.csv (or the employer_boards
-table) using the slug from their careers URL:
+Greenhouse, Lever and Ashby publish documented, unauthenticated job-board APIs that power
+companies' own careers pages. Workday careers sites load their jobs from a public JSON
+endpoint that the page's own search box calls. Boards come from data/boards.csv or the
+employer_boards table (filled by `discover-boards` and `check-boards`):
   greenhouse -> boards.greenhouse.io/<token>  or job-boards.greenhouse.io/<token>
   lever      -> jobs.lever.co/<token>
   ashby      -> jobs.ashbyhq.com/<token>
+  workday    -> <tenant>.<pod>.myworkdayjobs.com/<site>   token: "<tenant>/<pod>/<site>"
+
+Every request follows robots.txt and paces itself per host (see base.Robots).
 """
 
 from __future__ import annotations
@@ -17,8 +21,8 @@ from typing import Iterable, Optional
 
 from ..models import Job
 from ..normalize import (clean_text, html_to_snippet, normalize_employment, parse_datetime,
-                         to_number)
-from .base import Source, get_json, make_session
+                         parse_location, parse_pay_text, parse_workday_location, to_number)
+from .base import Robots, Source, make_session
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +40,8 @@ def parse_greenhouse(j: dict, board: Board) -> Optional[Job]:
     if not j.get("title") or not j.get("absolute_url"):
         return None
     location = (j.get("location") or {}).get("name")
+    snippet = html_to_snippet(j.get("content"), limit=4000)
+    lo, hi, period = parse_pay_text(snippet)
     return Job(
         source="greenhouse",
         source_job_id=f"{board.token}:{j.get('id')}",
@@ -43,6 +49,9 @@ def parse_greenhouse(j: dict, board: Board) -> Optional[Job]:
         url=j["absolute_url"],
         company=j.get("company_name") or board.company_name,
         location_text=location,
+        salary_min=lo,
+        salary_max=hi,
+        salary_period=period,
         description_snippet=html_to_snippet(j.get("content")),
         posted_at=parse_datetime(j.get("first_published") or j.get("updated_at")),
     )
@@ -60,6 +69,9 @@ def parse_lever(j: dict, board: Board) -> Optional[Job]:
     cats = j.get("categories") or {}
     salary = j.get("salaryRange") or {}
     workplace = (j.get("workplaceType") or "").lower()
+    lo, hi, period = to_number(salary.get("min")), to_number(salary.get("max")), _LEVER_INTERVALS.get(salary.get("interval"))
+    if lo is None:
+        lo, hi, period = parse_pay_text(" ".join(filter(None, [j.get("descriptionPlain"), j.get("additionalPlain")])))
     return Job(
         source="lever",
         source_job_id=f"{board.token}:{j.get('id')}",
@@ -69,9 +81,9 @@ def parse_lever(j: dict, board: Board) -> Optional[Job]:
         location_text=cats.get("location"),
         workplace_type={"remote": "remote", "hybrid": "hybrid", "onsite": "onsite", "on-site": "onsite"}.get(workplace),
         employment_type=normalize_employment(cats.get("commitment")),
-        salary_min=to_number(salary.get("min")),
-        salary_max=to_number(salary.get("max")),
-        salary_period=_LEVER_INTERVALS.get(salary.get("interval")),
+        salary_min=lo,
+        salary_max=hi,
+        salary_period=period,
         salary_currency=salary.get("currency") or "USD",
         description_snippet=html_to_snippet(j.get("descriptionPlain") or j.get("description")),
         posted_at=parse_datetime(j.get("createdAt")),
@@ -106,6 +118,8 @@ def parse_ashby(j: dict, board: Board) -> Optional[Job]:
             currency = comp.get("currencyCode") or "USD"
             break
 
+    if salary_min is None:
+        salary_min, salary_max, period = parse_pay_text(j.get("descriptionPlain"))
     state = postal.get("addressRegion")
     return Job(
         source="ashby",
@@ -127,6 +141,93 @@ def parse_ashby(j: dict, board: Board) -> Optional[Job]:
     )
 
 
+# ----------------------------------------------------------------------------- Workday
+
+_NY_TEXT = re.compile(r"\bNew York\b|\bNY\b|\bN\.Y\.", re.I)
+
+
+def workday_parts(token: str) -> tuple[str, str, str]:
+    tenant, pod, site = token.split("/", 2)
+    return tenant, pod, site
+
+
+def workday_api(token: str) -> str:
+    tenant, pod, site = workday_parts(token)
+    return f"https://{tenant}.{pod}.myworkdayjobs.com/wday/cxs/{tenant}/{site}"
+
+
+def workday_public(token: str, path: str) -> str:
+    tenant, pod, site = workday_parts(token)
+    return f"https://{tenant}.{pod}.myworkdayjobs.com/en-US/{site}{path}"
+
+
+def workday_ny_facets(facets: list) -> tuple[Optional[str], list[str], int]:
+    """Find the location filter values that are in New York. Workday nests facets
+    (e.g. locationMainGroup > locations), so walk the tree and group leaf values by the
+    parameter they belong to. Returns (parameter, value ids, job count) for the location
+    parameter with the most New York jobs, or (None, [], 0)."""
+    found: dict[str, tuple[list[str], int]] = {}
+
+    def walk(items, param):
+        for item in items or []:
+            p = item.get("facetParameter") or param
+            if item.get("values"):
+                walk(item["values"], p)
+            elif item.get("id") and p and "location" in p.lower() and _NY_TEXT.search(item.get("descriptor") or ""):
+                ids, count = found.get(p, ([], 0))
+                found[p] = (ids + [item["id"]], count + int(item.get("count") or 0))
+
+    walk(facets, None)
+    if not found:
+        return None, [], 0
+    param = max(found, key=lambda k: found[k][1])
+    return param, found[param][0], found[param][1]
+
+
+def parse_workday_posting(item: dict, board: "Board") -> Optional[Job]:
+    """A row of a Workday job list. City and state come from the location text when it
+    names one place; detail pages fill in the rest."""
+    title, path = item.get("title"), item.get("externalPath")
+    if not title or not path:
+        return None
+    loc = item.get("locationsText") or ""
+    city, state = parse_workday_location(loc)
+    if not state:
+        city, state, _ = parse_location(loc) if "location" not in loc.lower() else (None, None, None)
+    req = next((b for b in item.get("bulletFields") or [] if b), None) or path.rsplit("_", 1)[-1]
+    return Job(
+        source="workday",
+        source_job_id=f"{board.token}:{req}",
+        title=title,
+        url=workday_public(board.token, path),
+        company=board.company_name,
+        location_text=loc or None,
+        city=city,
+        state=state,
+    )
+
+
+def apply_workday_detail(job: Job, info: dict) -> Job:
+    """Fill a job from Workday's detail endpoint (jobPostingInfo)."""
+    places = [info.get("location")] + list(info.get("additionalLocations") or [])
+    for place in filter(None, places):
+        city, state = parse_workday_location(place)
+        if not state:
+            city, state, _ = parse_location(place)
+        if state == "NY" or (state and not job.state):
+            job.city, job.state, job.location_text = city, state, place
+            if state == "NY":
+                break
+    text = html_to_snippet(info.get("jobDescription"), limit=6000)
+    job.description_snippet = html_to_snippet(info.get("jobDescription"))
+    job.salary_min, job.salary_max, job.salary_period = parse_pay_text(text)
+    job.employment_type = normalize_employment(info.get("timeType"))
+    remote = (info.get("remoteType") or "").lower()
+    job.workplace_type = "remote" if "remote" in remote else "hybrid" if "hybrid" in remote else job.workplace_type
+    job.posted_at = parse_datetime(info.get("startDate")) or job.posted_at
+    return job
+
+
 # ----------------------------------------------------------------------------- Source
 
 URLS = {
@@ -140,6 +241,9 @@ PARAMS = {
     "ashby": {"includeCompensation": "true"},
 }
 PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_ashby}
+ATS_TYPES = ("greenhouse", "lever", "ashby", "workday")
+WORKDAY_PAGE = 20  # Workday's list endpoint returns at most 20 per call
+WORKDAY_MAX_JOBS = 2000  # per board per run, New York jobs only
 
 
 def parse_board_payload(board: Board, payload) -> list[Job]:
@@ -150,26 +254,124 @@ def parse_board_payload(board: Board, payload) -> list[Job]:
     return [job for job in (parser(item, board) for item in raw) if job]
 
 
+class BoardBlocked(Exception):
+    """The site asked us to stay away (robots.txt, a rate limit or a challenge page)."""
+
+
+class BoardClient:
+    """Polite HTTP for job boards: robots.txt, per-host pacing, no retries past a block."""
+
+    def __init__(self, session=None, pause: float = 1.2):
+        self.session = session or make_session()
+        self.robots = Robots(self.session)
+        self.pause = pause
+
+    def request(self, method: str, url: str, **kw):
+        if not self.robots.allowed(url):
+            raise BoardBlocked(f"robots.txt disallows {url}")
+        self.robots.wait(url, self.pause)
+        resp = self.session.request(method, url, timeout=40, **kw)
+        if resp.status_code in (401, 403, 429) or "json" not in (resp.headers.get("content-type") or ""):
+            if resp.status_code == 404:
+                return None
+            raise BoardBlocked(f"{resp.status_code} from {url}")
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return resp.json()
+
+    def get(self, url, **kw):
+        return self.request("GET", url, **kw)
+
+    def post(self, url, **kw):
+        return self.request("POST", url, **kw)
+
+
+def fetch_board(client: BoardClient, board: Board, known: frozenset = frozenset(),
+                touched: Optional[set] = None, ny_only: bool = True) -> list[Job]:
+    """All jobs on one board (New York jobs only for Workday, which can be very large).
+    For Workday, jobs whose id is in `known` skip the detail call and are added to
+    `touched` instead, so the run still counts them as seen."""
+    if board.ats != "workday":
+        payload = client.get(URLS[board.ats].format(token=board.token), params=PARAMS[board.ats])
+        return parse_board_payload(board, payload)
+
+    api = workday_api(board.token)
+    first = client.post(f"{api}/jobs", json={"limit": WORKDAY_PAGE, "offset": 0, "searchText": "", "appliedFacets": {}})
+    if not first:
+        return []
+    applied: dict = {}
+    total = int(first.get("total") or 0)
+    param, ids, _count = workday_ny_facets(first.get("facets") or [])
+    if ny_only and param:
+        applied = {param: ids}
+        first = client.post(f"{api}/jobs", json={"limit": WORKDAY_PAGE, "offset": 0, "searchText": "", "appliedFacets": applied})
+        total = int((first or {}).get("total") or 0)
+    elif ny_only and total > 400:
+        log.info("workday/%s: no location filter and %d jobs; skipped", board.token, total)
+        return []
+
+    rows = list((first or {}).get("jobPostings") or [])
+    offset = WORKDAY_PAGE
+    while offset < min(total, WORKDAY_MAX_JOBS):
+        page = client.post(f"{api}/jobs", json={"limit": WORKDAY_PAGE, "offset": offset, "searchText": "", "appliedFacets": applied})
+        batch = (page or {}).get("jobPostings") or []
+        if not batch:
+            break
+        rows.extend(batch)
+        offset += WORKDAY_PAGE
+
+    jobs = []
+    for item in rows:
+        job = parse_workday_posting(item, board)
+        if not job:
+            continue
+        loc = item.get("locationsText") or ""
+        if ny_only and not applied and job.state != "NY" and not _NY_TEXT.search(loc + " " + item.get("externalPath", "")):
+            continue
+        if job.source_job_id in known and job.state == "NY":
+            if touched is not None:
+                touched.add(job.source_job_id)
+            continue
+        try:
+            detail = client.get(f"{api}{item['externalPath']}")
+        except BoardBlocked:
+            raise
+        except Exception as exc:  # keep the list row without details
+            log.warning("workday detail %s failed: %s", item.get("externalPath"), exc)
+            detail = None
+        if detail:
+            job = apply_workday_detail(job, detail.get("jobPostingInfo") or {})
+            org = (detail.get("hiringOrganization") or {}).get("name")
+            if org:
+                job.company = org
+        jobs.append(job)
+    return jobs
+
+
 class ATSBoardsSource(Source):
-    """Polls every enabled employer board. Each board is fetched in full, so
-    jobs that disappear from a board can be deactivated right away."""
+    """Polls every enabled employer board. Each board is fetched in full (Workday: all of
+    its New York jobs), so jobs that disappear from a board can be closed right away."""
 
     name = "ats"
 
-    def __init__(self, boards: list[Board]):
+    def __init__(self, boards: list[Board], known: frozenset = frozenset()):
         self.boards = boards
-        self.session = make_session()
+        self.client = BoardClient()
+        self.known = known
         self.completed_boards: list[Board] = []
+        self.touched_ids: set[str] = set()
 
     def fetch(self) -> Iterable[Job]:
         for board in self.boards:
-            url = URLS[board.ats].format(token=board.token)
             try:
-                payload = get_json(self.session, url, params=PARAMS[board.ats], pause=0.5)
+                jobs = fetch_board(self.client, board, self.known, self.touched_ids)
+            except BoardBlocked as exc:
+                log.warning("Board %s/%s skipped: %s", board.ats, board.token, exc)
+                continue
             except Exception as exc:  # one bad board must not stop the rest
                 log.warning("Board %s/%s failed: %s", board.ats, board.token, exc)
                 continue
-            jobs = parse_board_payload(board, payload)
             log.info("%s/%s: %d jobs", board.ats, board.token, len(jobs))
             self.completed_boards.append(board)
             yield from jobs

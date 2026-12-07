@@ -67,6 +67,18 @@ create table if not exists employer_boards (
     notes        text,
     unique (ats, board_token)
 );
+-- Discovery (collector `discover-boards` / `check-boards`) adds Workday and these columns
+alter table employer_boards drop constraint if exists employer_boards_ats_check;
+alter table employer_boards add constraint employer_boards_ats_check
+    check (ats in ('greenhouse', 'lever', 'ashby', 'workday'));
+alter table employer_boards add column if not exists ny_jobs integer;
+alter table employer_boards add column if not exists total_jobs integer;
+alter table employer_boards add column if not exists checked_at timestamptz;
+alter table employer_boards add column if not exists check_problem text;
+alter table employer_boards add column if not exists found_via text not null default 'manual';
+alter table employer_boards add column if not exists seen_pages integer;
+alter table employer_boards add column if not exists created_at timestamptz not null default now();
+create index if not exists employer_boards_check_idx on employer_boards (ats, checked_at);
 
 -- ---------------------------------------------------------------------------
 -- ingestion_runs: one row per source per collector run (for monitoring)

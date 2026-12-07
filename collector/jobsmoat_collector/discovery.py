@@ -1,0 +1,201 @@
+"""Find employer job boards with New York jobs.
+
+1. harvest: list job-board pages captured by Common Crawl on each hiring system's domain
+   (boards.greenhouse.io/<token>/..., jobs.lever.co/<token>/..., jobs.ashbyhq.com/<token>/...,
+   <tenant>.<pod>.myworkdayjobs.com/<site>/...) and pull out each employer's board ID.
+2. check: read each new board once, count its New York jobs, and switch the board on when
+   there are any. Boards are re-checked every 30 days, since employers start and stop hiring.
+
+The Common Crawl index server is shared and often busy, so requests are slow, serial and
+retried with long back-off, as its operators ask.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from collections import Counter
+from typing import Iterable, Optional
+from urllib.parse import parse_qs, urlparse
+
+import requests
+
+from .models import Job
+from .normalize import finalize
+from .sources.ats_boards import (Board, BoardBlocked, BoardClient, URLS, _NY_TEXT, fetch_board,
+                                 parse_board_payload, workday_api, workday_ny_facets)
+from .sources.base import make_session
+
+log = logging.getLogger(__name__)
+
+CC_INDEX = "https://index.commoncrawl.org"
+PATTERNS = {
+    "greenhouse": ["boards.greenhouse.io/*", "job-boards.greenhouse.io/*"],
+    "lever": ["jobs.lever.co/*"],
+    "ashby": ["jobs.ashbyhq.com/*"],
+    "workday": ["*.myworkdayjobs.com"],
+}
+_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,79}$")
+_LOCALE = re.compile(r"^[a-z]{2}(-[A-Za-z]{2})?$")
+_SKIP_SEGMENTS = {"embed", "robots.txt", "favicon.ico", "static", "assets", "api", "v0", "v1",
+                  "wday", "login", "sitemap.xml", "job", "jobs", "search", "", "_next", "careers"}
+
+
+def token_from_url(ats: str, url: str) -> Optional[str]:
+    """The board ID in a captured job-board URL, or None."""
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return None
+    host = (u.hostname or "").lower()
+    segs = [s for s in u.path.split("/") if s]
+    if ats == "greenhouse":
+        if segs and segs[0] == "embed":
+            tok = (parse_qs(u.query).get("for") or [None])[0]
+        else:
+            tok = segs[0] if segs else None
+        return tok.lower() if tok and _TOKEN.match(tok) and tok.lower() not in _SKIP_SEGMENTS else None
+    if ats in ("lever", "ashby"):
+        tok = segs[0] if segs else None
+        if not tok or not _TOKEN.match(tok) or tok.lower() in _SKIP_SEGMENTS:
+            return None
+        return tok.lower() if ats == "lever" else tok
+    if ats == "workday":
+        parts = host.split(".")
+        if len(parts) < 4 or not host.endswith(".myworkdayjobs.com") or not re.match(r"^wd\d+$", parts[1]):
+            return None
+        tenant, pod = parts[0], parts[1]
+        while segs and _LOCALE.match(segs[0]):
+            segs = segs[1:]
+        site = segs[0] if segs else None
+        if not site or site.lower() in _SKIP_SEGMENTS or not _TOKEN.match(site):
+            return None
+        return f"{tenant}/{pod}/{site}"
+    return None
+
+
+class CommonCrawl:
+    def __init__(self, session: Optional[requests.Session] = None, pause: float = 3.0):
+        self.session = session or make_session()
+        self.pause = pause
+
+    def _get(self, url: str, params: dict, tries: int = 7):
+        wait = 15.0
+        for attempt in range(tries):
+            try:
+                resp = self.session.get(url, params=params, timeout=240)
+                if resp.status_code == 200:
+                    time.sleep(self.pause)
+                    return resp
+                if resp.status_code == 404:
+                    return None
+                log.info("Common Crawl answered %s; retrying in %.0fs", resp.status_code, wait)
+            except requests.RequestException as exc:
+                log.info("Common Crawl request failed (%s); retrying in %.0fs", exc, wait)
+            time.sleep(wait)
+            wait = min(wait * 2, 300)
+        log.warning("Common Crawl gave up on %s %s", url, params)
+        return None
+
+    def latest_crawls(self, n: int) -> list[str]:
+        resp = self._get(f"{CC_INDEX}/collinfo.json", {})
+        return [c["id"] for c in (resp.json() if resp else [])[:n]]
+
+    def urls(self, crawl: str, pattern: str) -> Iterable[str]:
+        endpoint = f"{CC_INDEX}/{crawl}-index"
+        base = {"url": pattern, "output": "json", "fl": "url", "filter": "=status:200"}
+        info = self._get(endpoint, {**base, "showNumPages": "true"})
+        pages = int((info.json() if info else {}).get("pages") or 0)
+        log.info("%s %s: %d index pages", crawl, pattern, pages)
+        for page in range(pages):
+            resp = self._get(endpoint, {**base, "page": page})
+            if not resp:
+                continue
+            for line in resp.text.splitlines():
+                try:
+                    yield json.loads(line)["url"]
+                except (ValueError, KeyError):
+                    continue
+
+
+def harvest(ats_list: Iterable[str], crawls: int = 2, cc: Optional[CommonCrawl] = None) -> dict[str, Counter]:
+    """Board IDs per hiring system, with how many captured pages mention each."""
+    cc = cc or CommonCrawl()
+    found: dict[str, Counter] = {}
+    for crawl in cc.latest_crawls(crawls):
+        for ats in ats_list:
+            counter = found.setdefault(ats, Counter())
+            for pattern in PATTERNS[ats]:
+                for url in cc.urls(crawl, pattern):
+                    tok = token_from_url(ats, url)
+                    if tok:
+                        counter[tok] += 1
+            log.info("%s after %s: %d boards", ats, crawl, len(counter))
+    return found
+
+
+# ----------------------------------------------------------------------------- checking boards
+
+def board_name(client: BoardClient, board: Board) -> Optional[str]:
+    """The employer's display name, where the hiring system publishes one."""
+    try:
+        if board.ats == "greenhouse":
+            info = client.get(f"https://boards-api.greenhouse.io/v1/boards/{board.token}")
+            return (info or {}).get("name")
+    except Exception:
+        return None
+    return None
+
+
+def count_ny(client: BoardClient, board: Board) -> tuple[int, int, Optional[str]]:
+    """(New York jobs, all jobs, employer name) for one board, reading as little as possible."""
+    if board.ats == "workday":
+        api = workday_api(board.token)
+        first = client.post(f"{api}/jobs", json={"limit": 20, "offset": 0, "searchText": "", "appliedFacets": {}})
+        if not first:
+            return 0, 0, None
+        total = int(first.get("total") or 0)
+        param, _ids, ny = workday_ny_facets(first.get("facets") or [])
+        if not param:  # no location filter: estimate from the first page
+            rows = first.get("jobPostings") or []
+            ny = sum(1 for r in rows if _NY_TEXT.search((r.get("locationsText") or "") + " " + (r.get("externalPath") or "")))
+        name = None
+        rows = first.get("jobPostings") or []
+        if ny and rows:
+            try:
+                detail = client.get(f"{api}{rows[0]['externalPath']}")
+                name = ((detail or {}).get("hiringOrganization") or {}).get("name")
+            except Exception:
+                name = None
+        return ny, total, name
+    if board.ats == "greenhouse":  # the list without descriptions is much lighter
+        jobs = parse_board_payload(board, client.get(URLS["greenhouse"].format(token=board.token)))
+    else:
+        jobs = fetch_board(client, board, ny_only=False)
+    ny = sum(1 for j in jobs if finalize(j).state == "NY")
+    return ny, len(jobs), (board_name(client, board) if ny else None)
+
+
+def check_boards(boards: list[Board], client: Optional[BoardClient] = None) -> Iterable[tuple[Board, Optional[int], int, Optional[str], Optional[str]]]:
+    """Yields (board, ny_jobs or None when unreadable, total_jobs, name, problem)."""
+    client = client or BoardClient()
+    for board in boards:
+        try:
+            ny, total, name = count_ny(client, board)
+            yield board, ny, total, name, None
+        except BoardBlocked as exc:
+            yield board, None, 0, None, f"blocked: {exc}"[:300]
+        except Exception as exc:
+            yield board, None, 0, None, f"error: {exc}"[:300]
+
+
+def in_shard(key: str, shard: Optional[tuple[int, int]]) -> bool:
+    """Stable split of boards across parallel jobs: shard (i, n) takes keys hashing to i."""
+    if not shard:
+        return True
+    import hashlib
+
+    i, n = shard
+    return int(hashlib.md5(key.encode()).hexdigest(), 16) % n == i

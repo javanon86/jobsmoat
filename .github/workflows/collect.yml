@@ -43,7 +43,8 @@ jobs:
           ALERTS_IMAP_USER: ${{ secrets.ALERTS_IMAP_USER }}
           ALERTS_IMAP_PASSWORD: ${{ secrets.ALERTS_IMAP_PASSWORD }}
           EMAIL_ALERTS_ENABLED: ${{ vars.EMAIL_ALERTS_ENABLED || 'true' }}
-        run: python -m jobsmoat_collector run
+        # Employer boards and StateJobsNY run once a day in collect-daily.yml
+        run: python -m jobsmoat_collector run --sources usajobs,adzuna,email,nycjobs
 
       - name: Re-score jobs with the latest index
         if: always()

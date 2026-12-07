@@ -176,6 +176,14 @@ npm run dev                          # http://localhost:3000 (sample data unless
 
 Useful flags: `run --sources ats,email` runs a subset, and `-v` shows debug logs.
 
+## Free web collector (employer boards and government feeds)
+
+- **Government feeds:** `nycjobs` (NYC Open Data, every 6 hours) and `statejobs` (StateJobsNY vacancy table plus each new vacancy's page, daily).
+- **Employer boards:** Greenhouse, Lever, Ashby and Workday. `discover-boards` finds boards in the Common Crawl index and stores them switched off; `check-boards` counts each board's New York jobs and switches it on when there are any. The **Discover employer boards** workflow runs both monthly; **Collect employer boards and state jobs** reads every switched-on board daily, split across parallel jobs.
+- **Manners:** the collector is `JobsMoatBot` (see `/bot`), follows robots.txt and Crawl-delay, waits at least 1.2 seconds between requests to any one site (Workday sites count as one), and skips a site that rate-limits or challenges it. SmartRecruiters is left out because its API's robots.txt blocks all bots but LinkedIn's.
+- **Pay:** when a posting has no pay fields, the collector reads the pay range written in the description (New York's pay transparency law means most postings have one).
+- **Database size:** the **Job stats** workflow prints the database size; move Supabase to Pro before it nears the free plan's 500 MB.
+
 ## Adding employers
 
 Add rows to `collector/jobsmoat_collector/data/boards.csv`:
