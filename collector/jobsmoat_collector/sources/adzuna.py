@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 from typing import Iterable, Optional
 
+import requests
+
 from ..models import Job
 from ..normalize import clean_text, find_city_state, html_to_snippet, normalize_employment, parse_datetime, to_number, US_STATES
 from .base import Source, get_json, make_session
@@ -82,15 +84,20 @@ class AdzunaSource(Source):
                     log.info("Adzuna: used this run's %d calls", self.max_calls)
                     return
                 calls += 1
-                data = get_json(self.session, API_URL.format(country=self.country, page=page), params={
-                    "app_id": self.app_id,
-                    "app_key": self.app_key,
-                    "results_per_page": self.results_per_page,
-                    "what_phrase": keyword,
-                    "max_days_old": self.max_days_old,
-                    "sort_by": "date",
-                    "content-type": "application/json",
-                }, pause=1.0)
+                try:
+                    data = get_json(self.session, API_URL.format(country=self.country, page=page), params={
+                        "app_id": self.app_id,
+                        "app_key": self.app_key,
+                        "results_per_page": self.results_per_page,
+                        "what_phrase": keyword,
+                        "max_days_old": self.max_days_old,
+                        "sort_by": "date",
+                        "content-type": "application/json",
+                    }, pause=1.5)  # plan allows 50 calls a minute
+                except requests.RequestException as exc:
+                    # keep what we already have; Adzuna may be busy or over the plan's rate limit
+                    log.warning("Adzuna: request failed (%s); stopping this run", exc.__class__.__name__)
+                    return
                 if data is None:
                     log.warning("Adzuna: request failed (out of calls or rate-limited); stopping this run")
                     return

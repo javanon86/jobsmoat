@@ -336,6 +336,25 @@ def test_adzuna_finds_city_in_title_when_location_is_only_us():
     assert (job.city, job.state, job.location_text) == ("Augusta", "GA", "Augusta, GA")
 
 
+def test_adzuna_keeps_jobs_when_a_later_request_fails(monkeypatch):
+    import requests
+    from jobsmoat_collector.sources import adzuna
+
+    calls = []
+
+    def fake(session, url, params=None, pause=0):
+        calls.append(params["what_phrase"])
+        if len(calls) > 1:
+            raise requests.exceptions.RetryError("too many 503 error responses")
+        return {"results": [{"id": "1", "title": "Electrician", "redirect_url": "https://www.adzuna.com/x/1",
+                             "location": {"display_name": "Columbus, Ohio", "area": ["US", "Ohio", "Franklin County", "Columbus"]}}]}
+
+    monkeypatch.setattr(adzuna, "get_json", fake)
+    src = adzuna.AdzunaSource("id", "key", ["electrician", "plumber", "welder"], max_pages=1, max_calls=3)
+    jobs = list(src.fetch())
+    assert len(jobs) == 1 and len(calls) == 2
+
+
 def test_long_posting_titles_match_their_occupation():
     from jobsmoat_collector.index import get_index
 
