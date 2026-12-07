@@ -1,7 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
-import { sendEmailLink, signInWithGoogle, type EmailLinkState } from "./actions";
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import {
+  logInWithPassword,
+  sendEmailLink,
+  signInWithGoogle,
+  signUpWithPassword,
+  type AuthState,
+  type EmailLinkState,
+} from "./actions";
 
 function GoogleIcon() {
   return (
@@ -14,24 +22,79 @@ function GoogleIcon() {
   );
 }
 
-export default function LoginForm({ next }: { next: string }) {
+export function PasswordField({ autoComplete, label = "Password" }: { autoComplete: string; label?: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="auth-field">
+      <label htmlFor="auth-password">{label}</label>
+      <div className="password-wrap">
+        <input
+          id="auth-password"
+          name="password"
+          type={show ? "text" : "password"}
+          placeholder={autoComplete === "new-password" ? "At least 8 characters" : "Enter password"}
+          required
+          minLength={autoComplete === "new-password" ? 8 : undefined}
+          autoComplete={autoComplete}
+        />
+        <button type="button" className="password-toggle" onClick={() => setShow((v) => !v)} aria-pressed={show}>
+          {show ? "Hide" : "Show"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EmailLinkForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState<EmailLinkState, FormData>(sendEmailLink, null);
+  if (state?.ok) {
+    return (
+      <p className="auth-notice" role="status">
+        {state.message}
+      </p>
+    );
+  }
+  return (
+    <form action={action} className="auth-form auth-link-form">
+      <input type="hidden" name="next" value={next} />
+      <input className="honeypot" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+      <div className="auth-field">
+        <label htmlFor="link-email">Email address</label>
+        <input id="link-email" type="email" name="email" placeholder="Enter email address" required autoComplete="email" />
+      </div>
+      <button type="submit" className="button button-outline auth-submit" disabled={pending}>
+        {pending ? "Sending…" : "Email me a log-in link"}
+      </button>
+      {state && !state.ok && (
+        <p className="signup-error" role="alert">
+          {state.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export default function AuthForm({ mode, next }: { mode: "signup" | "login"; next: string }) {
+  const signup = mode === "signup";
+  const [state, action, pending] = useActionState<AuthState, FormData>(signup ? signUpWithPassword : logInWithPassword, null);
+  const [useLink, setUseLink] = useState(false);
+  const q = `next=${encodeURIComponent(next)}`;
 
   if (state?.ok) {
     return (
-      <div className="login-sent" role="status">
-        <p className="login-sent-title">Check your email</p>
+      <div className="auth-notice" role="status">
+        <p className="auth-notice-title">Check your email</p>
         <p>{state.message}</p>
-        <p className="muted">No email after a minute? Check spam, or go back and try again.</p>
+        <p className="muted">No email after a minute? Check your spam folder.</p>
       </div>
     );
   }
 
   return (
-    <div className="login-options">
+    <div className="auth-body">
       <form action={signInWithGoogle}>
         <input type="hidden" name="next" value={next} />
-        <button type="submit" className="button login-google">
+        <button type="submit" className="button auth-google">
           <GoogleIcon /> Continue with Google
         </button>
       </form>
@@ -40,20 +103,48 @@ export default function LoginForm({ next }: { next: string }) {
         <span>or</span>
       </div>
 
-      <form action={action} className="login-email">
-        <input type="hidden" name="next" value={next} />
-        <input className="honeypot" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
-        <label htmlFor="login-email">Email address</label>
-        <input id="login-email" type="email" name="email" placeholder="you@example.com" required autoComplete="email" />
-        <button type="submit" className="button button-primary" disabled={pending}>
-          {pending ? "Sending…" : "Email me a link"}
-        </button>
-        {state && !state.ok && (
-          <p className="signup-error" role="alert">
-            {state.message}
-          </p>
+      {useLink ? (
+        <EmailLinkForm next={next} />
+      ) : (
+        <form action={action} className="auth-form">
+          <input type="hidden" name="next" value={next} />
+          <input className="honeypot" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+          <div className="auth-field">
+            <label htmlFor="auth-email">Email address</label>
+            <input id="auth-email" type="email" name="email" placeholder="Enter email address" required autoComplete="email" />
+          </div>
+          <PasswordField autoComplete={signup ? "new-password" : "current-password"} />
+          {!signup && (
+            <Link href={`/login/forgot?${q}`} className="auth-forgot">
+              Forgot password?
+            </Link>
+          )}
+          <button type="submit" className="button button-primary auth-submit" disabled={pending}>
+            {pending ? (signup ? "Creating account…" : "Logging in…") : signup ? "Create account" : "Log in"}
+          </button>
+          {state && !state.ok && (
+            <p className="signup-error" role="alert">
+              {state.message}{" "}
+              {/exists/.test(state.message) && <Link href={`/login?${q}`}>Log in</Link>}
+            </p>
+          )}
+        </form>
+      )}
+
+      <p className="auth-switch">
+        {signup ? (
+          <Link href={`/login?${q}`}>Already have an account? Log in</Link>
+        ) : (
+          <Link href={`/login?mode=signup&${q}`}>New to JobsMoat? Create an account</Link>
         )}
-      </form>
+      </p>
+      {!signup && (
+        <p className="auth-switch auth-switch-small">
+          <button type="button" className="link-button" onClick={() => setUseLink((v) => !v)}>
+            {useLink ? "Log in with a password instead" : "Email me a log-in link instead"}
+          </button>
+        </p>
+      )}
     </div>
   );
 }

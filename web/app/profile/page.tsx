@@ -59,7 +59,13 @@ export default async function ProfilePage({ searchParams }: Props) {
       <header className="profile-head">
         <div>
           <h1>{p.full_name ? `Hi, ${p.full_name.split(" ")[0]}` : "Your profile"}</h1>
-          <p className="muted">{viewer.email}</p>
+          <p className="muted">
+            {viewer.email} ·{" "}
+            <Link href="/login/forgot?next=%2Fprofile" className="text-link">
+              Change password
+            </Link>
+          </p>
+          {params.password === "updated" && <p className="form-ok">Your password was updated.</p>}
         </div>
         <form action={signOut}>
           <button type="submit" className="button">
