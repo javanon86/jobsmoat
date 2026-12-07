@@ -46,7 +46,7 @@ export default function LoginForm({ next }: { next: string }) {
         <label htmlFor="login-email">Email address</label>
         <input id="login-email" type="email" name="email" placeholder="you@example.com" required autoComplete="email" />
         <button type="submit" className="button button-primary" disabled={pending}>
-          {pending ? "Sending…" : "Email me a sign-in link"}
+          {pending ? "Sending…" : "Email me a link"}
         </button>
         {state && !state.ok && (
           <p className="signup-error" role="alert">

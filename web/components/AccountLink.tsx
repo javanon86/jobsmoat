@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { getViewer } from "@/lib/auth";
 
 function PersonIcon() {
   return (
@@ -9,17 +8,23 @@ function PersonIcon() {
   );
 }
 
-export default async function AccountLink() {
-  const viewer = await getViewer();
-  return viewer ? (
-    <Link href="/profile" className="account-link is-signed-in" aria-label="Your profile">
-      <PersonIcon />
-      <span className="account-label">Profile</span>
-    </Link>
+/** Desktop header: Sign up + Log in, or a Profile link once signed in. */
+export default function AccountLink({ signedIn }: { signedIn: boolean }) {
+  return signedIn ? (
+    <div className="account-buttons">
+      <Link href="/profile" className="account-link is-signed-in">
+        <PersonIcon />
+        <span>Profile</span>
+      </Link>
+    </div>
   ) : (
-    <Link href="/login" className="account-link" aria-label="Sign up or sign in">
-      <PersonIcon />
-      <span className="account-label">Sign up / Sign in</span>
-    </Link>
+    <div className="account-buttons">
+      <Link href="/login?mode=signup" className="button button-primary button-sm">
+        Sign up
+      </Link>
+      <Link href="/login" className="button button-outline button-sm">
+        Log in
+      </Link>
+    </div>
   );
 }

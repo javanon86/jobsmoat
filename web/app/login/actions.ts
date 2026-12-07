@@ -48,7 +48,7 @@ export async function sendEmailLink(_prev: EmailLinkState, form: FormData): Prom
         : "We couldn't send the email. Please check the address and try again.",
     };
   }
-  return { ok: true, email, message: `We sent a sign-in link to ${email}. Open it on this device to continue.` };
+  return { ok: true, email, message: `We sent a link to ${email}. Tap it to finish signing in.` };
 }
 
 export async function signOut(): Promise<void> {

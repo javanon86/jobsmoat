@@ -5,7 +5,7 @@ import { getViewer, safeNext } from "@/lib/auth";
 import LoginForm from "./LoginForm";
 
 export const metadata: Metadata = {
-  title: "Sign up or sign in · JobsMoat",
+  title: "Sign up or log in · JobsMoat",
   robots: { index: false },
 };
 
@@ -19,16 +19,18 @@ const ERRORS: Record<string, string> = {
 };
 
 const HEADINGS = {
-  apply: { title: "Sign up or sign in to apply", lead: "Create a free account to apply and keep track of every job you apply to." },
-  save: { title: "Sign up or sign in to save jobs", lead: "Create a free account to save jobs and come back to them anytime." },
-  default: { title: "Join JobsMoat or sign in", lead: "Save jobs, track your applications and keep your resume ready. It's free." },
+  apply: { title: "Sign up or log in to apply", lead: "Create a free account to apply and keep track of every job you apply to." },
+  save: { title: "Sign up or log in to save jobs", lead: "Create a free account to save jobs and come back to them anytime." },
+  signup: { title: "Create your free account", lead: "Save jobs, track your applications and keep your resume ready." },
+  default: { title: "Log in to JobsMoat", lead: "Welcome back. Pick how you signed up." },
 };
 
 export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const next = safeNext(params.next);
   if (await getViewer()) redirect(next);
-  const copy = HEADINGS[params.reason === "apply" || params.reason === "save" ? params.reason : "default"];
+  const mode = params.reason === "apply" || params.reason === "save" ? params.reason : params.mode === "signup" ? "signup" : "default";
+  const copy = HEADINGS[mode];
   const error = params.error ? ERRORS[params.error] || ERRORS.link : null;
 
   return (
@@ -40,10 +42,18 @@ export default async function LoginPage({ searchParams }: Props) {
           {error}
         </p>
       )}
-      <p className="login-new">
-        <strong>New here?</strong> Use either option below. Your free account is created the first time you continue,
-        with no password to remember.
-      </p>
+      {mode === "default" ? (
+        <p className="login-new">
+          <strong>New here?</strong>{" "}
+          <Link href={`/login?mode=signup&next=${encodeURIComponent(next)}`}>Create a free account</Link>. It takes a few
+          seconds, with no password to remember.
+        </p>
+      ) : (
+        <p className="login-new">
+          No password needed. Your account is created the first time you continue. Already have one?{" "}
+          <Link href={`/login?next=${encodeURIComponent(next)}`}>Log in</Link> the same way.
+        </p>
+      )}
       <LoginForm next={next} />
       <p className="login-legal">
         By continuing, you agree to our <Link href="/terms">Terms of Use</Link> and{" "}

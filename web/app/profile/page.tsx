@@ -63,7 +63,7 @@ export default async function ProfilePage({ searchParams }: Props) {
         </div>
         <form action={signOut}>
           <button type="submit" className="button">
-            Sign out
+            Log out
           </button>
         </form>
       </header>

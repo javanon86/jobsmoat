@@ -494,3 +494,28 @@ a.program:hover { border-color: var(--teal); }
   .account-link { padding: 6px; flex-shrink: 0; }
 }
 .login-new { margin: -8px 0 20px; padding: 10px 14px; border-radius: 10px; background: var(--teal-soft); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+
+/* header account buttons + phone menu */
+.account-buttons { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.account-buttons .account-link { margin-left: 0; }
+.button-outline { background: #fff; color: var(--teal-dark); border-color: var(--teal); }
+.button-outline:hover { background: var(--teal-soft); }
+.button-outline-light { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.85); cursor: pointer; font: inherit; font-weight: 700; }
+.menu-button { display: none; margin-left: auto; background: none; border: 0; color: var(--navy); padding: 6px; cursor: pointer; }
+.mobile-menu { position: fixed; inset: 0; z-index: 50; background: var(--navy); color: #fff; display: flex; flex-direction: column; overflow-y: auto; }
+.mobile-menu-top { display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: #071827; }
+.mobile-menu-top form { display: contents; }
+.mobile-menu-top .button { min-width: 96px; }
+.mobile-menu-close { margin-left: auto; background: none; border: 0; color: #fff; padding: 6px; cursor: pointer; }
+.mobile-menu-links { display: flex; flex-direction: column; }
+.mobile-menu-links a { color: #fff; text-decoration: none; font-size: 19px; padding: 20px 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+.mobile-menu-links a:active { background: rgba(255, 255, 255, 0.06); }
+.mobile-menu-card { margin: auto 16px 22px; padding: 18px; border-radius: 14px; background: linear-gradient(135deg, #12405a, #0e6f6a); }
+.mobile-menu-card p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, 0.88); }
+.mobile-menu-card .mobile-menu-card-title { margin-bottom: 4px; font-size: 17px; font-weight: 800; color: #fff; }
+.login-new a { color: var(--teal-dark); font-weight: 700; }
+
+@media (max-width: 900px) {
+  .site-nav, .account-buttons { display: none; }
+  .menu-button { display: inline-flex; }
+}

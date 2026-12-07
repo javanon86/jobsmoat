@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import AccountLink from "@/components/AccountLink";
+import MobileMenu from "@/components/MobileMenu";
+import { getViewer } from "@/lib/auth";
 import NavLinks from "@/components/NavLinks";
 import "./globals.css";
 
@@ -11,7 +13,8 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://jobsmoat.com"),
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const signedIn = Boolean(await getViewer());
   return (
     <html lang="en">
       <body>
@@ -27,7 +30,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </span>
             </Link>
             <NavLinks />
-            <AccountLink />
+            <AccountLink signedIn={signedIn} />
+            <MobileMenu signedIn={signedIn} />
           </div>
         </header>
         <main className="site-main">{children}</main>
