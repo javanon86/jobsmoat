@@ -231,6 +231,13 @@ STATS_QUERIES = {
                                       when state is not null then 'state only'
                                       else 'no city or state' end, count(*)
                           from jobs where is_active group by 1 order by 2 desc""",
+    "Jobs by state": """select coalesce(state, '(none)'), count(*) from jobs where is_active
+                        group by 1 order by 2 desc limit 10""",
+    "New York jobs by region": """select coalesce(region, '(no region)'), count(*), round(avg(moat_score))
+                                  from jobs where is_active and state = 'NY' group by 1 order by 2 desc""",
+    "New York places with no region": """select coalesce(city, location_text), count(*) from jobs
+                                         where is_active and state = 'NY' and region is null
+                                         group by 1 order by 2 desc limit 15""",
     "Most common location text with no state": """select location_text, count(*) from jobs
                                                    where is_active and state is null
                                                    group by 1 order by 2 desc limit 10""",
