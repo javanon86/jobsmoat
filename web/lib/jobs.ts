@@ -45,7 +45,7 @@ export type SearchParams = {
 export type SearchResult = { jobs: Job[]; total: number; page: number; pageSize: number; usingSample: boolean };
 
 export const PAGE_SIZE = 20;
-export const DEFAULT_MIN_MOAT = 55;
+export const DEFAULT_MIN_MOAT = 0; // show every job; highest Moat Score first
 
 const COLUMNS =
   "id,source,source_job_id,title,company,location_text,city,state,country,workplace_type,employment_type," +
@@ -109,9 +109,9 @@ async function searchSupabase(db: SupabaseClient, params: SearchParams): Promise
   if (days > 0) query = query.gte("posted_at", new Date(Date.now() - days * 86_400_000).toISOString());
 
   query =
-    params.sort === "moat"
-      ? query.order("moat_score", { ascending: false }).order("posted_at", { ascending: false, nullsFirst: false })
-      : query.order("posted_at", { ascending: false, nullsFirst: false });
+    params.sort === "new"
+      ? query.order("posted_at", { ascending: false, nullsFirst: false })
+      : query.order("moat_score", { ascending: false }).order("posted_at", { ascending: false, nullsFirst: false });
 
   const from = (page - 1) * PAGE_SIZE;
   const { data, count, error } = await query.range(from, from + PAGE_SIZE - 1);
@@ -143,9 +143,9 @@ function searchSample(params: SearchParams): SearchResult {
   if (cutoff) jobs = jobs.filter((j) => j.posted_at && Date.parse(j.posted_at) >= cutoff);
 
   jobs = [...jobs].sort((a, b) =>
-    params.sort === "moat"
-      ? (b.moat_score ?? 0) - (a.moat_score ?? 0)
-      : Date.parse(b.posted_at || "0") - Date.parse(a.posted_at || "0"),
+    params.sort === "new"
+      ? Date.parse(b.posted_at || "0") - Date.parse(a.posted_at || "0")
+      : (b.moat_score ?? 0) - (a.moat_score ?? 0) || Date.parse(b.posted_at || "0") - Date.parse(a.posted_at || "0"),
   );
   const from = (page - 1) * PAGE_SIZE;
   return { jobs: jobs.slice(from, from + PAGE_SIZE), total: jobs.length, page, pageSize: PAGE_SIZE, usingSample: true };

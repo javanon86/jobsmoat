@@ -49,7 +49,7 @@ export default function MoatScorePage() {
         </div>
         <div className="band-card moat-exposed">
           <strong>5–54 · High AI impact</strong>
-          <p>Work built around routine text, data or phone tasks that AI already handles well. These roles are changing fastest, so they&apos;re hidden by default.</p>
+          <p>Work built around routine text, data or phone tasks that AI already handles well. These roles are changing fastest, so they&apos;re listed after higher-scoring jobs.</p>
         </div>
       </div>
 

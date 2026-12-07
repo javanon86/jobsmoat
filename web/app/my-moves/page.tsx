@@ -138,7 +138,7 @@ export default async function MyMovesPage({ searchParams }: Props) {
           <h2>Roles that fit your experience</h2>
           <div className="move-paths">
             {moves.map((m) => (
-              <Link key={m.key} className="move-path" href={withParams({}, { q: m.title, l: l || undefined, sort: "moat" })}>
+              <Link key={m.key} className="move-path" href={withParams({}, { q: m.title, l: l || undefined })}>
                 <span className="move-path-family">{m.label}</span>
                 <strong className="move-path-title">{m.title}</strong>
                 <span className="move-path-why">{m.why}</span>

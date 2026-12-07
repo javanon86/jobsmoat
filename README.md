@@ -41,7 +41,7 @@ The training finder lists local programs and apprenticeships for any job. It app
 
 ## The JobsMoat Index and Moat Score (v1)
 
-Every job gets a **Moat Score** from 5 to 95: **75+** strong moat, **55–74** moderate, **under 55** high AI impact (hidden on the site by default). The full method is on the site's "How the Moat Score works" page.
+Every job gets a **Moat Score** from 5 to 95: **75+** strong moat, **55–74** moderate, **under 55** high AI impact. The site lists every job, highest score first. The full method is on the site's "How the Moat Score works" page.
 
 **How the index is built** (`collector/jobsmoat_collector/index/build.py`), for each of the 923 O*NET occupations:
 

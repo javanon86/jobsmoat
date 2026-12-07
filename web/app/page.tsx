@@ -75,8 +75,8 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 <Link className="quick-chip" href={withParams({}, { moat: "75" })}>
                   <span aria-hidden="true">★</span> Strong moat only
                 </Link>
-                <Link className="quick-chip" href={withParams({}, { sort: "moat" })}>
-                  <span aria-hidden="true">↓</span> Highest Moat Score
+                <Link className="quick-chip" href={withParams({}, { sort: "new" })}>
+                  <span aria-hidden="true">↓</span> Newest jobs
                 </Link>
               </div>
 
@@ -94,7 +94,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 </div>
               </div>
 
-              <h2 className="list-title">Latest jobs</h2>
+              <h2 className="list-title">{raw.sort === "new" ? "Latest jobs" : "Jobs by Moat Score"}</h2>
             </section>
           ) : (
             <h1 className="results-title">{countLine}</h1>

@@ -9,11 +9,10 @@ const FILTERS: { name: string; label: string; options: Option[]; defaultValue?: 
   {
     name: "moat",
     label: "Moat Score",
-    defaultValue: "55",
     options: [
-      { value: "75", label: "Strong moat only (75+)" },
+      { value: "", label: "All scores" },
       { value: "55", label: "Moderate or better (55+)" },
-      { value: "0", label: "Show all scores" },
+      { value: "75", label: "Strong moat only (75+)" },
     ],
   },
   {
@@ -52,8 +51,8 @@ const FILTERS: { name: string; label: string; options: Option[]; defaultValue?: 
     name: "sort",
     label: "Sort by",
     options: [
-      { value: "", label: "Newest first" },
-      { value: "moat", label: "Highest Moat Score" },
+      { value: "", label: "Highest Moat Score" },
+      { value: "new", label: "Newest first" },
     ],
   },
 ];
