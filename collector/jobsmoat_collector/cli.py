@@ -20,7 +20,7 @@ from pathlib import Path
 from . import db
 from .config import Settings, load_boards_csv, load_search_terms
 from .models import Job
-from .moat import score_job
+from .index import score_job
 from .normalize import finalize
 from .sources.adzuna import AdzunaSource
 from .sources.ats_boards import ATSBoardsSource
@@ -163,10 +163,24 @@ def cmd_export_rules(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_build_index(args, settings: Settings) -> int:
+    from .index.build import build
+
+    occ = build(Path(args.onet), Path(args.exposure))
+    if args.load:
+        if not settings.database_url:
+            log.error("DATABASE_URL is not set")
+            return 2
+        with db.connect(settings.database_url) as conn:
+            log.info("Loaded %d occupations", db.load_occupations(conn, occ.to_dict("records")))
+    return 0
+
+
 def cmd_score(args, settings: Settings) -> int:
     job = score_job(finalize(Job(source="cli", source_job_id="0", title=args.title, url="-",
                                  location_text=args.location)))
-    print(f"{job.title}: {job.moat_score} ({job.moat_band}, family={job.moat_family}, confidence={job.moat_confidence})")
+    print(f"{job.title}: {job.moat_score} ({job.moat_band}, occupation={job.occupation_title or job.moat_family}, "
+          f"confidence={job.moat_confidence}, model={job.moat_model_version})")
     for reason in job.moat_reasons:
         print(f"  - {reason}")
     return 0
@@ -186,6 +200,12 @@ def main(argv=None) -> int:
 
     sub.add_parser("init-db", help="create database tables").set_defaults(func=cmd_init_db)
     sub.add_parser("sync-boards", help="load data/boards.csv into the database").set_defaults(func=cmd_sync_boards)
+
+    bi = sub.add_parser("build-index", help="rebuild the JobsMoat Index from O*NET + AI-exposure data")
+    bi.add_argument("--onet", required=True, help="folder with the O*NET database text files")
+    bi.add_argument("--exposure", required=True, help="GPTs-are-GPTs data/full_labelset.tsv")
+    bi.add_argument("--load", action="store_true", help="also load occupations into the database")
+    bi.set_defaults(func=cmd_build_index)
 
     export = sub.add_parser("export-rules", help="write the scoring rules the website uses")
     export.add_argument("--out", help="output path (default: web/data/moat-rules.json)")

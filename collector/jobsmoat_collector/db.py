@@ -20,6 +20,7 @@ COLUMNS = (
     "city", "state", "country", "workplace_type", "employment_type", "salary_min", "salary_max",
     "salary_period", "salary_currency", "url", "description_snippet", "posted_at",
     "moat_score", "moat_band", "moat_family", "moat_confidence", "moat_reasons", "moat_model_version",
+    "soc_code", "occupation_title",
 )
 # Fields a higher- or equal-priority source may overwrite on an existing job
 OVERWRITABLE = [c for c in COLUMNS if c not in ("dedupe_key",)]
@@ -77,6 +78,8 @@ def _row(job: Job) -> dict:
         "moat_confidence": job.moat_confidence,
         "moat_reasons": job.moat_reasons,
         "moat_model_version": job.moat_model_version,
+        "soc_code": job.soc_code,
+        "occupation_title": job.occupation_title,
     }
 
 
@@ -142,6 +145,23 @@ def deactivate_expired(conn: psycopg.Connection, ttl_days: int) -> int:
     )
     conn.commit()
     return cur.rowcount or 0
+
+
+def load_occupations(conn: psycopg.Connection, occupations: list[dict]) -> int:
+    """Refresh the occupations table from the built index."""
+    with conn.cursor() as cur:
+        cur.executemany(
+            "insert into occupations (soc_code, title, display_title, moat_score, band, exposure, human_anchor, "
+            "job_zone, confidence, rationale, updated_at) values (%(code)s, %(title)s, %(display_title)s, %(score)s, "
+            "%(band)s, %(exposure)s, %(human_anchor)s, %(job_zone)s, %(confidence)s, %(rationale)s, now()) "
+            "on conflict (soc_code) do update set title = excluded.title, display_title = excluded.display_title, "
+            "moat_score = excluded.moat_score, band = excluded.band, exposure = excluded.exposure, "
+            "human_anchor = excluded.human_anchor, job_zone = excluded.job_zone, confidence = excluded.confidence, "
+            "rationale = excluded.rationale, updated_at = now()",
+            [{**o, "rationale": " | ".join(o["reasons"])} for o in occupations],
+        )
+    conn.commit()
+    return len(occupations)
 
 
 def load_boards(conn: psycopg.Connection) -> list[Board]:

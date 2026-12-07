@@ -83,16 +83,27 @@ create table if not exists ingestion_runs (
 );
 
 -- ---------------------------------------------------------------------------
--- occupations: placeholder for the O*NET-based JobsMoat Index (v1)
+-- occupations: the JobsMoat Index (O*NET occupations with Moat Scores)
 -- ---------------------------------------------------------------------------
 create table if not exists occupations (
-    soc_code     text primary key,       -- e.g. 47-2111 (Electricians)
+    soc_code     text primary key,       -- O*NET-SOC code, e.g. 47-2111.00 (Electricians)
     title        text not null,
     moat_score   smallint check (moat_score between 0 and 100),
-    confidence   numeric,
     rationale    text,
     updated_at   timestamptz default now()
 );
+alter table occupations add column if not exists display_title text;
+alter table occupations add column if not exists band          text;
+alter table occupations add column if not exists exposure      numeric;
+alter table occupations add column if not exists human_anchor  numeric;
+alter table occupations add column if not exists job_zone      smallint;
+alter table occupations drop column if exists confidence;
+alter table occupations add column if not exists confidence    text;
+
+-- JobsMoat Index v1: each job is tagged with its O*NET occupation
+alter table jobs add column if not exists soc_code         text;
+alter table jobs add column if not exists occupation_title text;
+create index if not exists jobs_soc_idx on jobs (is_active, soc_code, moat_score desc);
 
 -- ---------------------------------------------------------------------------
 -- Row-level security: the public website may read active jobs only.

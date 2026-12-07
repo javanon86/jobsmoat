@@ -16,6 +16,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# only needed to rebuild the index from O*NET
+index = ["pandas>=2.1", "numpy>=1.26"]
 
 [project.scripts]
 jobsmoat-collect = "jobsmoat_collector.cli:main"
@@ -24,4 +26,4 @@ jobsmoat-collect = "jobsmoat_collector.cli:main"
 include = ["jobsmoat_collector*"]
 
 [tool.setuptools.package-data]
-jobsmoat_collector = ["data/*"]
+jobsmoat_collector = ["data/*", "data/index/*"]

@@ -52,6 +52,8 @@ class Job:
     moat_confidence: Optional[str] = None
     moat_reasons: list[str] = field(default_factory=list)
     moat_model_version: Optional[str] = None
+    soc_code: Optional[str] = None  # O*NET-SOC occupation code from the JobsMoat Index
+    occupation_title: Optional[str] = None
 
     # Filled in by normalize.finalize()
     dedupe_key: Optional[str] = None
