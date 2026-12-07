@@ -39,16 +39,38 @@ The training finder lists local programs and apprenticeships for any job. It app
 
 **About alert emails.** Indeed, LinkedIn and similar sites forbid automated collection and reuse of their listings in their terms. To keep exposure low, the email reader stores only the title, company, location, any salary line and a clean link back to the original posting. It never stores descriptions, and every job sends people to the source site to apply. You can turn it off anytime by setting the repository variable `EMAIL_ALERTS_ENABLED` to `false`. Talk to a lawyer before relying on this source at scale.
 
-## The Moat Score (v0)
+## The JobsMoat Index and Moat Score (v1)
 
-`collector/jobsmoat_collector/moat/score.py` matches each job title to one of ~30 occupation families with a hand-set base score. It then adds points for licensed and senior roles and subtracts points for entry-level and fully remote work.
+Every job gets a **Moat Score** from 5 to 95: **75+** strong moat, **55–74** moderate, **under 55** high AI impact (hidden on the site by default). The full method is on the site's "How the Moat Score works" page.
 
-- **75–100** strong moat · **55–74** moderate · **0–54** exposed (hidden on the site by default)
-- These base scores are starting points, not research results. The O*NET task-level JobsMoat Index replaces this module later, using the same `score_job()` function.
+**How the index is built** (`collector/jobsmoat_collector/index/build.py`), for each of the 923 O*NET occupations:
 
-Try it: `python -m jobsmoat_collector score "Journeyman Electrician"`
+1. **AI exposure:** the importance-weighted share of the occupation's tasks that AI tools can speed up. Task ratings come from "GPTs are GPTs" (Eloundou et al., 2023), averaging the human and model labels.
+2. **Human anchors:** the occupation's three strongest traits that keep people essential (hands-on work, close contact, caring for others, safety responsibility, outdoor or hazardous settings, repair), from O*NET Work Context and Work Activities.
+3. **Score:** 0.6 × (1 − exposure) + 0.4 × anchors, ranked against all occupations and mapped to 5–95.
 
-The website scores job titles typed into **Check your job** with the same rules, exported to `web/data/moat-rules.json`. The related-role map in `moat/moves.py` is exported to the same file. After editing either one, run `python -m jobsmoat_collector export-rules` (a test fails if you forget).
+**Postings:** each job title is matched to an occupation using O*NET's 40,000+ job titles (`index/titles.py`; the site's `web/lib/titles.ts` is identical, and a test checks they agree). Postings gain points for licensed and senior roles and lose points for entry-level and remote work. Titles that don't match fall back to the v0 rules (`moat/score.py`).
+
+**Career moves** (`transitions.json`): for each occupation, the best higher-scoring moves, ranked by:
+
+- skill, knowledge and work-activity overlap
+- score gain, minus extra training needed
+- a boost for O*NET's related occupations and for the hand-picked moves in `moat/moves.py`
+
+Candidates come from the common, accessible jobs listed in `index/destinations.txt` (edit freely).
+
+**Rebuilding** (when O*NET or the research data updates):
+
+```bash
+pip install -e "collector[index]"
+# O*NET: onetcenter.org/database.html -> All Files (CSV, text or Excel), unzipped
+# Exposure: github.com/openai/GPTs-are-GPTs -> data/full_labelset.tsv
+python -m jobsmoat_collector build-index --onet path/to/db_31_0_excel --exposure path/to/full_labelset.tsv
+```
+
+This writes `collector/jobsmoat_collector/data/index/` and `web/data/index/`; commit both. The collector workflow copies occupations into the database on every run (`load-index`).
+
+**Known limits:** the exposure data covers AI tools for text, data and images, not robotics or self-driving vehicles. Scores are relative to other occupations. Data comes from O*NET 31.0 (USDOL/ETA, CC BY 4.0) and GPTs-are-GPTs (MIT); keep the attribution in the site footer.
 
 ## Check your job (`/my-moves`)
 

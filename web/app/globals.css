@@ -275,6 +275,12 @@ h1, h2, h3 { line-height: 1.25; }
 .move-path-family { font-size: 12.5px; font-weight: 700; color: var(--teal-dark); text-transform: uppercase; letter-spacing: 0.04em; }
 .move-path-title { font-size: 18px; }
 .move-path-why { color: var(--ink-2); font-size: 14.5px; line-height: 1.45; flex: 1; }
+.move-path-training { font-size: 13px; color: var(--ink-3); }
+.moves-match-note { margin: 6px 0 0; font-size: 14px; }
+.moat-panel-basis { margin: 0 0 8px; font-size: 13.5px; color: var(--ink-3); }
+.method-table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0 4px; }
+.method-table th, .method-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.method-table th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); }
 .move-path-cta { color: var(--teal-dark); font-weight: 700; font-size: 14.5px; }
 .moves-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .chip-delta { background: var(--teal-soft); color: var(--teal-dark); font-weight: 700; font-size: 13px; white-space: nowrap; }

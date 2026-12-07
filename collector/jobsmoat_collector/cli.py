@@ -6,6 +6,8 @@
   jobsmoat-collect run --sources ats,email --dry-run --out jobs.json
   jobsmoat-collect score "Journeyman Electrician"
   jobsmoat-collect export-rules            refresh web/data/moat-rules.json after editing the scorer
+  jobsmoat-collect build-index --onet DIR --exposure FILE   rebuild the JobsMoat Index from O*NET
+  jobsmoat-collect load-index              copy the index into the occupations table
 """
 
 from __future__ import annotations
@@ -176,6 +178,19 @@ def cmd_build_index(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_load_index(args, settings: Settings) -> int:
+    """Copy the bundled JobsMoat Index (data/index/occupations.json) into the occupations table."""
+    from .index import INDEX_DIR
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    occupations = json.loads((INDEX_DIR / "occupations.json").read_text())["occupations"]
+    with db.connect(settings.database_url) as conn:
+        log.info("Loaded %d occupations", db.load_occupations(conn, occupations))
+    return 0
+
+
 def cmd_score(args, settings: Settings) -> int:
     job = score_job(finalize(Job(source="cli", source_job_id="0", title=args.title, url="-",
                                  location_text=args.location)))
@@ -206,6 +221,8 @@ def main(argv=None) -> int:
     bi.add_argument("--exposure", required=True, help="GPTs-are-GPTs data/full_labelset.tsv")
     bi.add_argument("--load", action="store_true", help="also load occupations into the database")
     bi.set_defaults(func=cmd_build_index)
+
+    sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)
 
     export = sub.add_parser("export-rules", help="write the scoring rules the website uses")
     export.add_argument("--out", help="output path (default: web/data/moat-rules.json)")

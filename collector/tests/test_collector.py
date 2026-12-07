@@ -246,3 +246,77 @@ def test_moves_point_to_real_families():
         for move in moves:
             assert move["family"] in keys, (source, move)
             assert move["why"] and move["search"]
+
+
+# ----------------------------------------------------------------------------- JobsMoat Index (v1)
+
+import shutil
+import subprocess
+
+from jobsmoat_collector.index import get_index, score_job as score_with_index
+from jobsmoat_collector.index.titles import normalize
+
+INDEX_TITLES = [
+    "Journeyman Electrician", "Senior Customer Service Rep - Remote", "RN - ICU Nights", "Registered Nurse - Med/Surg",
+    "Paralegal II", "CDL-A Truck Driver", "HVAC Service Technician", "Line Cook", "Licensed Master Plumber",
+    "Data Entry Clerk", "Software Engineer III", "Store Manager", "Certified Nursing Assistant (CNA)",
+    "Firefighter/EMT", "Dental Hygienist", "Phlebotomist", "Welder Fabricator", "Diesel Mechanic", "Receptionist",
+    "Claims Adjuster", "Uber Driver", "Chief Vibes Officer", "Sr. HVAC Tech", "Admin Asst", "Cust Svc Rep",
+]
+
+
+def indexed(title, **kw):
+    return score_with_index(finalize(Job(source="test", source_job_id="1", title=title, url="-", **kw)))
+
+
+def test_index_is_bundled():
+    index = get_index()
+    assert index is not None and len(index.occupations) > 900
+
+
+def test_index_scores_make_sense():
+    electrician, csr, developer = indexed("Journeyman Electrician"), indexed("Customer Service Representative"), indexed("Software Developer")
+    assert electrician.soc_code == "47-2111.00" and electrician.moat_band == "strong"
+    assert csr.soc_code == "43-4051.00" and csr.moat_band == "exposed"
+    assert developer.moat_score < electrician.moat_score
+    assert electrician.moat_model_version.startswith("v1")
+    assert any(r.startswith("Stays human") for r in electrician.moat_reasons)
+
+
+def test_index_handles_abbreviations_and_noise():
+    assert indexed("Sr. HVAC Tech").soc_code == "49-9021.00"
+    assert indexed("Cust Svc Rep - Remote").soc_code == "43-4051.00"
+
+
+def test_unmatched_titles_fall_back_to_rules():
+    job = indexed("Chief Vibes Officer")
+    assert job.soc_code is None and job.moat_model_version.startswith("v0")
+
+
+def test_remote_and_license_adjust_index_score():
+    base = indexed("Plumber").moat_score
+    assert indexed("Licensed Plumber").moat_score > base
+    assert indexed("Customer Service Representative", workplace_type="remote").moat_score <= indexed("Customer Service Representative").moat_score
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_website_title_matcher_matches_python():
+    """web/lib/titles.ts must give the same answers as index/titles.py."""
+    web = Path(__file__).resolve().parents[2] / "web"
+    script = (
+        "import { TitleMatcher, normalize } from './lib/titles.ts';"
+        "import fs from 'node:fs';"
+        "const data = JSON.parse(fs.readFileSync('./data/index/titles.json', 'utf8'));"
+        "const m = new TitleMatcher(data.titles);"
+        "const titles = JSON.parse(process.argv[1]);"
+        "console.log(JSON.stringify(titles.map(t => { const r = m.match(t); return [normalize(t), r ? r.code : null, r ? r.score : null]; })));"
+    )
+    out = subprocess.run(["node", "--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script,
+                          json.dumps(INDEX_TITLES)], cwd=web, capture_output=True, text=True, check=True)
+    js = json.loads(out.stdout)
+    index = get_index()
+    for title, (js_key, js_code, js_score) in zip(INDEX_TITLES, js):
+        py = index.matcher.match(title)
+        assert normalize(title) == js_key, title
+        assert (py.code if py else None) == js_code, title
+        assert (round(py.score, 6) if py else None) == js_score, title

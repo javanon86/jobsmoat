@@ -17,17 +17,20 @@
   "salary_currency": "USD",
   "description_snippet": "Install, troubleshoot and maintain commercial electrical systems on new construction and retrofit projects. Valid Ohio journeyman license required.",
   "posted_at": "2026-12-06T05:00:00+00:00",
-  "moat_score": 92,
+  "moat_score": 84,
   "moat_band": "strong",
-  "moat_family": "skilled_trades",
+  "moat_family": "47-2111.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with estimates and scheduling; the hands-on craft stays yours",
+   "Stays human: hands-on work with tools and equipment and physical work",
+   "AI tools can speed up about 15% of this job's tasks today",
    "A license or certification adds to your edge"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 1,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "47-2111.00",
+  "occupation_title": "Electrician"
  },
  {
   "source": "usajobs",
@@ -47,16 +50,19 @@
   "salary_currency": "USD",
   "description_snippet": "Provide direct patient care on a 32-bed medical-surgical unit. Rotating shifts; full federal benefits.",
   "posted_at": "2026-12-05T12:00:00+00:00",
-  "moat_score": 87,
-  "moat_band": "strong",
-  "moat_family": "patient_care",
+  "moat_score": 55,
+  "moat_band": "moderate",
+  "moat_family": "29-1141.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with charting; hands-on care and patient trust stay human"
+   "Stays human: caring for and assisting people and physical work",
+   "AI can help with tasks like: record patients' medical information and vital signs"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 2,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "29-1141.00",
+  "occupation_title": "Registered Nurse"
  },
  {
   "source": "lever",
@@ -76,17 +82,20 @@
   "salary_currency": "USD",
   "description_snippet": "Residential and light commercial service and repair. Company truck, tools and paid training provided.",
   "posted_at": "2026-12-04T12:00:00+00:00",
-  "moat_score": 92,
+  "moat_score": 88,
   "moat_band": "strong",
-  "moat_family": "skilled_trades",
+  "moat_family": "47-2152.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with estimates and scheduling; the hands-on craft stays yours",
+   "Stays human: hands-on work with tools and equipment and being on your feet on site",
+   "AI tools can speed up about 10% of this job's tasks today",
    "A license or certification adds to your edge"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 3,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "47-2152.00",
+  "occupation_title": "Plumber"
  },
  {
   "source": "ashby",
@@ -106,16 +115,19 @@
   "salary_currency": "USD",
   "description_snippet": "Treat outpatient orthopedic and sports-injury patients in a modern clinic with 1:1 visits.",
   "posted_at": "2026-12-03T12:00:00+00:00",
-  "moat_score": 87,
-  "moat_band": "strong",
-  "moat_family": "patient_care",
+  "moat_score": 64,
+  "moat_band": "moderate",
+  "moat_family": "29-1123.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with charting; hands-on care and patient trust stay human"
+   "Stays human: working in close contact with people and caring for and assisting people",
+   "AI can help with tasks like: perform and document an initial exam, evaluating data to identify problems and\u2026"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 4,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "29-1123.00",
+  "occupation_title": "Physical Therapist"
  },
  {
   "source": "greenhouse",
@@ -135,16 +147,19 @@
   "salary_currency": "USD",
   "description_snippet": "Diagnose and repair residential HVAC systems. EPA 608 certification preferred.",
   "posted_at": "2026-12-05T22:00:00+00:00",
-  "moat_score": 88,
+  "moat_score": 75,
   "moat_band": "strong",
-  "moat_family": "skilled_trades",
+  "moat_family": "49-9021.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with estimates and scheduling; the hands-on craft stays yours"
+   "Stays human: repairing and maintaining equipment and inspecting equipment and structures on site",
+   "AI tools can speed up about 10% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 5,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "49-9021.00",
+  "occupation_title": "HVAC Technician"
  },
  {
   "source": "adzuna",
@@ -164,16 +179,19 @@
   "salary_currency": "USD",
   "description_snippet": "Climb, inspect and repair utility-scale wind turbines. Travel within West Texas.",
   "posted_at": "2026-12-02T12:00:00+00:00",
-  "moat_score": 84,
+  "moat_score": 94,
   "moat_band": "strong",
-  "moat_family": "maintenance_repair",
+  "moat_family": "49-9081.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help diagnose problems; fixing them still takes skilled hands"
+   "Stays human: repairing and maintaining equipment and hands-on work with tools and equipment",
+   "AI tools can speed up about 5% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 6,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "49-9081.00",
+  "occupation_title": "Wind Turbine Service Technician"
  },
  {
   "source": "usajobs",
@@ -193,16 +211,19 @@
   "salary_currency": "USD",
   "description_snippet": "Seasonal fire suppression crew member. Physical fitness test required.",
   "posted_at": "2026-12-04T12:00:00+00:00",
-  "moat_score": 86,
+  "moat_score": 80,
   "moat_band": "strong",
-  "moat_family": "public_safety",
+  "moat_family": "33-2011.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Emergency response needs people on the scene making judgment calls"
+   "Stays human: responsibility for other people's safety and working in close contact with people",
+   "AI tools can speed up about 10% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 7,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "33-2011.00",
+  "occupation_title": "Firefighter"
  },
  {
   "source": "email:indeed",
@@ -222,16 +243,19 @@
   "salary_currency": "USD",
   "description_snippet": null,
   "posted_at": "2026-12-06T08:00:00+00:00",
-  "moat_score": 88,
+  "moat_score": 80,
   "moat_band": "strong",
-  "moat_family": "skilled_trades",
+  "moat_family": "47-2111.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with estimates and scheduling; the hands-on craft stays yours"
+   "Stays human: hands-on work with tools and equipment and physical work",
+   "AI tools can speed up about 15% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 8,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "47-2111.00",
+  "occupation_title": "Electrician"
  },
  {
   "source": "email:linkedin",
@@ -251,16 +275,19 @@
   "salary_currency": "USD",
   "description_snippet": null,
   "posted_at": "2026-12-05T12:00:00+00:00",
-  "moat_score": 87,
-  "moat_band": "strong",
-  "moat_family": "patient_care",
+  "moat_score": 60,
+  "moat_band": "moderate",
+  "moat_family": "29-1141.03",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with charting; hands-on care and patient trust stay human"
+   "Stays human: caring for and assisting people and working in close contact with people",
+   "AI can help with tasks like: evaluate patients' vital signs or laboratory data to determine emergency intervention\u2026"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 9,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "29-1141.03",
+  "occupation_title": "Critical Care Nurse"
  },
  {
   "source": "greenhouse",
@@ -280,16 +307,19 @@
   "salary_currency": "USD",
   "description_snippet": "Provide preventive dental care in a busy family practice. Four-day week.",
   "posted_at": "2026-12-01T12:00:00+00:00",
-  "moat_score": 87,
+  "moat_score": 79,
   "moat_band": "strong",
-  "moat_family": "patient_care",
+  "moat_family": "29-1292.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with charting; hands-on care and patient trust stay human"
+   "Stays human: hands-on work with tools and equipment and working in close contact with people",
+   "AI tools can speed up about 15% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 10,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "29-1292.00",
+  "occupation_title": "Dental Hygienist"
  },
  {
   "source": "lever",
@@ -309,16 +339,19 @@
   "salary_currency": "USD",
   "description_snippet": "Maintain and repair Class 8 trucks. ASE certifications a plus.",
   "posted_at": "2026-11-30T12:00:00+00:00",
-  "moat_score": 84,
+  "moat_score": 94,
   "moat_band": "strong",
-  "moat_family": "maintenance_repair",
+  "moat_family": "49-3031.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help diagnose problems; fixing them still takes skilled hands"
+   "Stays human: hands-on work with tools and equipment and repairing and maintaining equipment",
+   "Very few of this job's tasks can be done by AI tools today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 11,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "49-3031.00",
+  "occupation_title": "Diesel Mechanic"
  },
  {
   "source": "ashby",
@@ -338,17 +371,20 @@
   "salary_currency": "USD",
   "description_snippet": "Provide therapy to adults with anxiety and depression. Hybrid: three days in clinic.",
   "posted_at": "2026-12-03T12:00:00+00:00",
-  "moat_score": 84,
-  "moat_band": "strong",
-  "moat_family": "behavioral_health",
+  "moat_score": 50,
+  "moat_band": "exposed",
+  "moat_family": "21-1023.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with notes; the therapeutic relationship stays human",
+   "Stays human: caring for and assisting people",
+   "AI can help with tasks like: monitor, evaluate, and record client progress with respect to treatment goals",
    "A license or certification adds to your edge"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 12,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "21-1023.00",
+  "occupation_title": "Mental Health Therapist"
  },
  {
   "source": "adzuna",
@@ -368,16 +404,19 @@
   "salary_currency": "USD",
   "description_snippet": "Operate excavators, dozers and loaders on commercial site-development projects.",
   "posted_at": "2026-11-29T12:00:00+00:00",
-  "moat_score": 82,
+  "moat_score": 90,
   "moat_band": "strong",
-  "moat_family": "construction_field",
+  "moat_family": "47-2073.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI helps with planning; running a job site takes people on the ground"
+   "Stays human: work outdoors in changing conditions and work around hazardous equipment",
+   "AI tools can speed up about 5% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 13,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "47-2073.00",
+  "occupation_title": "Operating Engineer"
  },
  {
   "source": "usajobs",
@@ -397,16 +436,19 @@
   "salary_currency": "USD",
   "description_snippet": "Protect the Capitol complex. Academy training provided.",
   "posted_at": "2026-11-28T12:00:00+00:00",
-  "moat_score": 86,
-  "moat_band": "strong",
-  "moat_family": "public_safety",
+  "moat_score": 43,
+  "moat_band": "exposed",
+  "moat_family": "33-3021.02",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Emergency response needs people on the scene making judgment calls"
+   "AI can help with tasks like: photograph crime or accident scenes for evidence records",
+   "AI tools can speed up about 35% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 14,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "33-3021.02",
+  "occupation_title": "Police Officer"
  },
  {
   "source": "email:indeed",
@@ -426,16 +468,19 @@
   "salary_currency": "USD",
   "description_snippet": null,
   "posted_at": "2026-12-05T12:00:00+00:00",
-  "moat_score": 88,
+  "moat_score": 91,
   "moat_band": "strong",
-  "moat_family": "skilled_trades",
+  "moat_family": "47-3013.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with estimates and scheduling; the hands-on craft stays yours"
+   "Stays human: hands-on work with tools and equipment and being on your feet on site",
+   "Very few of this job's tasks can be done by AI tools today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 15,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "47-3013.00",
+  "occupation_title": "Electrician Helper"
  },
  {
   "source": "greenhouse",
@@ -455,16 +500,19 @@
   "salary_currency": "USD",
   "description_snippet": "Lead a small-group resource room for grades 3-5.",
   "posted_at": "2026-11-27T12:00:00+00:00",
-  "moat_score": 76,
-  "moat_band": "strong",
-  "moat_family": "education_childcare",
+  "moat_score": 58,
+  "moat_band": "moderate",
+  "moat_family": "25-2051.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with lesson prep; teaching and care are about people"
+   "Stays human: caring for and assisting people and working in close contact with people",
+   "AI can help with tasks like: develop or implement strategies to meet the needs of students with a variety of\u2026"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 16,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "25-2051.00",
+  "occupation_title": "Preschool Special Education Teacher"
  },
  {
   "source": "lever",
@@ -484,16 +532,19 @@
   "salary_currency": "USD",
   "description_snippet": "Assist in surgery, run diagnostics and care for patients in a busy small-animal hospital.",
   "posted_at": "2026-12-04T12:00:00+00:00",
-  "moat_score": 80,
-  "moat_band": "strong",
-  "moat_family": "personal_services",
+  "moat_score": 72,
+  "moat_band": "moderate",
+  "moat_family": "29-2056.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "In-person service built on touch and relationships"
+   "Stays human: working in close contact with people and caring for and assisting people",
+   "AI can help with tasks like: maintain controlled drug inventory and related log books"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 17,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "29-2056.00",
+  "occupation_title": "Veterinary Technician"
  },
  {
   "source": "ashby",
@@ -513,16 +564,19 @@
   "salary_currency": "USD",
   "description_snippet": "Run day-to-day site operations for mid-rise multifamily projects.",
   "posted_at": "2026-12-02T12:00:00+00:00",
-  "moat_score": 82,
-  "moat_band": "strong",
-  "moat_family": "construction_field",
+  "moat_score": 44,
+  "moat_band": "exposed",
+  "moat_family": "11-9021.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI helps with planning; running a job site takes people on the ground"
+   "Stays human: responsibility for other people's safety and inspecting equipment and structures on site",
+   "AI can help with tasks like: inspect or review projects to monitor compliance with building and safety codes or\u2026"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 18,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "11-9021.00",
+  "occupation_title": "Construction Manager"
  },
  {
   "source": "adzuna",
@@ -544,14 +598,17 @@
   "posted_at": "2026-12-05T12:00:00+00:00",
   "moat_score": 87,
   "moat_band": "strong",
-  "moat_family": "patient_care",
+  "moat_family": "31-1121.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI can help with charting; hands-on care and patient trust stay human"
+   "Stays human: caring for and assisting people and being on your feet on site",
+   "AI tools can speed up about 5% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 19,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "31-1121.00",
+  "occupation_title": "Home Health Aide"
  },
  {
   "source": "greenhouse",
@@ -571,16 +628,19 @@
   "salary_currency": "USD",
   "description_snippet": "Lead a team of 25 in a high-volume hardware store.",
   "posted_at": "2026-11-26T12:00:00+00:00",
-  "moat_score": 62,
-  "moat_band": "moderate",
-  "moat_family": "management",
+  "moat_score": 38,
+  "moat_band": "exposed",
+  "moat_family": "11-1021.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI handles reporting; leading people takes judgment"
+   "Stays human: responsibility for other people's safety",
+   "AI can help with tasks like: review financial statements, sales or activity reports, or other performance data to\u2026"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 20,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "11-1021.00",
+  "occupation_title": "General Manager"
  },
  {
   "source": "adzuna",
@@ -600,16 +660,19 @@
   "salary_currency": "USD",
   "description_snippet": "Regional routes, home weekly.",
   "posted_at": "2026-12-03T12:00:00+00:00",
-  "moat_score": 52,
-  "moat_band": "exposed",
-  "moat_family": "transportation",
+  "moat_score": 69,
+  "moat_band": "moderate",
+  "moat_family": "53-3032.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "Driving is hands-on today, though autonomous vehicles may change it over time"
+   "Stays human: work outdoors in changing conditions and operating vehicles and machinery",
+   "AI can help with tasks like: check all load-related documentation for completeness and accuracy"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 21,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "53-3032.00",
+  "occupation_title": "Truck Driver (CDL)"
  },
  {
   "source": "greenhouse",
@@ -629,17 +692,20 @@
   "salary_currency": "USD",
   "description_snippet": "Answer inbound policy questions by phone and chat.",
   "posted_at": "2026-12-04T12:00:00+00:00",
-  "moat_score": 17,
+  "moat_score": 14,
   "moat_band": "exposed",
-  "moat_family": "customer_service",
+  "moat_family": "43-4051.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI assistants now handle many routine support requests",
+   "AI can help with tasks like: confer with customers by telephone or in person to provide information about products\u2026",
+   "AI tools can speed up about 65% of this job's tasks today",
    "Fully remote tasks are easier to hand to AI or offshore"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 22,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "43-4051.00",
+  "occupation_title": "Customer Service Representative"
  },
  {
   "source": "email:indeed",
@@ -661,15 +727,18 @@
   "posted_at": "2026-12-06T00:00:00+00:00",
   "moat_score": 5,
   "moat_band": "exposed",
-  "moat_family": "transcription",
+  "moat_family": "43-9021.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI turns speech and documents into text in seconds",
+   "AI can help with tasks like: locate and correct data entry errors, or report them to supervisors",
+   "AI tools can speed up about 70% of this job's tasks today",
    "Fully remote tasks are easier to hand to AI or offshore"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 23,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "43-9021.00",
+  "occupation_title": "Data Entry Keyer"
  },
  {
   "source": "greenhouse",
@@ -689,15 +758,18 @@
   "salary_currency": "USD",
   "description_snippet": "Draft discovery and manage case files for a litigation team.",
   "posted_at": "2026-11-30T12:00:00+00:00",
-  "moat_score": 28,
+  "moat_score": 21,
   "moat_band": "exposed",
-  "moat_family": "legal_support",
+  "moat_family": "23-2011.00",
   "moat_confidence": "high",
   "moat_reasons": [
-   "AI tools are taking on document review and first drafts"
+   "AI can help with tasks like: prepare affidavits or other documents, such as legal correspondence, and organize and\u2026",
+   "AI tools can speed up about 50% of this job's tasks today"
   ],
-  "moat_model_version": "v0-rules-2026-12",
+  "moat_model_version": "v1-onet-2026-12",
   "id": 24,
-  "is_active": true
+  "is_active": true,
+  "soc_code": "23-2011.00",
+  "occupation_title": "Paralegal"
  }
 ]

@@ -5,7 +5,7 @@ import TrainingList from "@/components/TrainingList";
 import WioaCallout from "@/components/WioaCallout";
 import { BAND_LABEL, withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
-import { scoreTitle } from "@/lib/moat";
+import { scoreYourJob } from "@/lib/occupations";
 
 export const metadata: Metadata = {
   title: "Find training for high-moat jobs · JobsMoat",
@@ -27,7 +27,7 @@ export default async function TrainingPage({ searchParams }: Props) {
   const raw = await searchParams;
   const q = one(raw.q);
   const l = one(raw.l) || (await visitorLocation());
-  const target = q ? scoreTitle(q) : null;
+  const target = q ? scoreYourJob(q) : null;
 
   return (
     <div className="training-page">

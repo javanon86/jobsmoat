@@ -10,7 +10,8 @@ import WioaCallout from "@/components/WioaCallout";
 import { findMoves } from "@/lib/jobs";
 import { BAND_LABEL, withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
-import { familyLabel, moveThreshold, movesFor, scoreTitle } from "@/lib/moat";
+import { familyLabel, moveThreshold, movesFor } from "@/lib/moat";
+import { careerMoves, scoreYourJob, whyItFits } from "@/lib/occupations";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -21,7 +22,7 @@ function one(v: string | string[] | undefined): string {
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const job = one((await searchParams).job);
   if (!job) return { title: "What's your job today? · JobsMoat" };
-  const s = scoreTitle(job);
+  const s = scoreYourJob(job);
   return {
     title: `${s.title}: Moat Score ${s.score} · Your best moves · JobsMoat`,
     description: `See how AI is changing work as a ${s.title}, and the strongest jobs to move into near you.`,
@@ -33,6 +34,10 @@ const BAND_INTRO = {
   moderate: "Parts of this work are shifting to AI. These moves build on your strengths.",
   strong: "Your work already has a strong moat. Here are even stronger roles near you.",
 };
+
+type MoveCard = { key: string; family: string; title: string; label: string; why: string; training?: string | null };
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default async function MyMovesPage({ searchParams }: Props) {
   const raw = await searchParams;
@@ -56,23 +61,43 @@ export default async function MyMovesPage({ searchParams }: Props) {
   }
 
   // ---------------------------------------------------------------- step 2: score + moves
-  const you = scoreTitle(job);
-  const moves = movesFor(you.family);
+  const you = scoreYourJob(job);
+  // JobsMoat Index moves when the title matched an O*NET occupation; hand-built v0 moves otherwise
+  const indexMoves = careerMoves(you.occupation?.code ?? null, 6);
+  const moves: MoveCard[] = indexMoves.length
+    ? indexMoves.map((m) => ({
+        key: m.code,
+        family: m.code,
+        title: m.occupation.display_title,
+        label: `Moat Score ${m.occupation.score} · +${m.occupation.score - you.score}`,
+        why: whyItFits(m),
+        training: m.occupation.training,
+      }))
+    : movesFor(you.family).map((m) => ({
+        key: m.search,
+        family: m.family,
+        title: cap(m.search),
+        label: familyLabel(m.family) || "",
+        why: m.why,
+      }));
   const families = [...new Set(moves.map((m) => m.family))];
   const min = moveThreshold(you.score);
-  const { related, others, widened, statewide } = await findMoves(families, l || undefined, min);
+  const found = await findMoves(families, l || undefined, min);
+  // Jobs in the suggested occupations come first, in the order of the moves list
+  const order = new Map(families.map((f, i) => [f, i]));
+  const related = [...found.related].sort(
+    (a, b) =>
+      (order.get(a.moat_family || "") ?? 99) - (order.get(b.moat_family || "") ?? 99) ||
+      (b.moat_score ?? 0) - (a.moat_score ?? 0),
+  );
+  const { others, widened, statewide } = found;
   const best = related[0] || others[0];
-  // Training for the two strongest-fit moves; with no mapped moves, train toward the best local job
-  const trainFor = moves.length
-    ? moves.filter((m, i, all) => all.findIndex((x) => x.search === m.search) === i).slice(0, 2)
-    : best
-      ? [{ family: best.moat_family || "", why: "The highest-scoring job near you right now", search: best.title.toLowerCase() }]
-      : [];
   const where = widened || !l ? "across the U.S." : statewide ? `in and around ${l}` : `near ${l}`;
   const shareText = best
     ? `My job: ${you.title} · Moat Score ${you.score}. My best move ${where}: ${best.title} · ${best.moat_score}.`
     : `My job: ${you.title} · Moat Score ${you.score}.`;
   const selfPath = `/my-moves?${new URLSearchParams({ job: you.title, ...(l ? { l } : {}) })}`;
+  const trainFor = moves.slice(0, 2);
 
   return (
     <div className="moves">
@@ -88,16 +113,23 @@ export default async function MyMovesPage({ searchParams }: Props) {
           <h1>{you.title}</h1>
           <p className="moves-you-band">
             Moat Score {you.score} · {BAND_LABEL[you.band]}
-            {you.familyLabel ? ` · ${you.familyLabel}` : ""}
+            {you.occupation ? ` · ${you.occupation.title}` : you.familyLabel ? ` · ${you.familyLabel}` : ""}
           </p>
           <ul className="moat-reasons">
             {you.reasons.map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>
-          <p className="moves-you-intro">{you.confidence === "low"
-            ? "We don't have this role in the index yet, so here are the strongest jobs near you."
-            : BAND_INTRO[you.band]}</p>
+          <p className="moves-you-intro">
+            {!you.occupation && you.confidence === "low"
+              ? "We couldn't match this title to an occupation yet, so here are the strongest jobs near you."
+              : BAND_INTRO[you.band]}
+          </p>
+          {you.occupation && you.confidence === "low" && (
+            <p className="muted moves-match-note">
+              Closest match: {you.occupation.display_title}. Not right? Try a more common title for your job.
+            </p>
+          )}
         </div>
       </section>
 
@@ -106,10 +138,11 @@ export default async function MyMovesPage({ searchParams }: Props) {
           <h2>Roles that fit your experience</h2>
           <div className="move-paths">
             {moves.map((m) => (
-              <Link key={m.search} className="move-path" href={withParams({}, { q: m.search, l: l || undefined, sort: "moat" })}>
-                <span className="move-path-family">{familyLabel(m.family)}</span>
-                <strong className="move-path-title">{m.search.charAt(0).toUpperCase() + m.search.slice(1)}</strong>
+              <Link key={m.key} className="move-path" href={withParams({}, { q: m.title, l: l || undefined, sort: "moat" })}>
+                <span className="move-path-family">{m.label}</span>
+                <strong className="move-path-title">{m.title}</strong>
                 <span className="move-path-why">{m.why}</span>
+                {m.training && <span className="move-path-training">{m.training}</span>}
                 <span className="move-path-cta">See jobs →</span>
               </Link>
             ))}
@@ -139,12 +172,12 @@ export default async function MyMovesPage({ searchParams }: Props) {
           <h2>Training to make the move</h2>
           <div className="training-grid">
             {trainFor.map((m) => (
-              <TrainingList key={m.search} keyword={m.search} location={l || undefined} heading={m.search.charAt(0).toUpperCase() + m.search.slice(1)} why={m.why} />
+              <TrainingList key={m.key} keyword={m.title} location={l || undefined} heading={m.title} why={m.training || m.why} />
             ))}
           </div>
           <WioaCallout />
           <p className="muted">
-            <Link className="text-link" href={`/training?${new URLSearchParams({ q: trainFor[0].search, ...(l ? { l } : {}) })}`}>
+            <Link className="text-link" href={`/training?${new URLSearchParams({ q: trainFor[0].title, ...(l ? { l } : {}) })}`}>
               Search more training →
             </Link>
           </p>

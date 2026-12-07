@@ -27,6 +27,8 @@ export type Job = {
   moat_confidence: string | null;
   moat_reasons: string[] | null;
   moat_model_version: string | null;
+  soc_code?: string | null;
+  occupation_title?: string | null;
 };
 
 export type SearchParams = {
@@ -48,7 +50,7 @@ export const DEFAULT_MIN_MOAT = 55;
 const COLUMNS =
   "id,source,source_job_id,title,company,location_text,city,state,country,workplace_type,employment_type," +
   "salary_min,salary_max,salary_period,salary_currency,url,description_snippet,posted_at,moat_score,moat_band," +
-  "moat_family,moat_confidence,moat_reasons,moat_model_version";
+  "moat_family,moat_confidence,moat_reasons,moat_model_version,soc_code,occupation_title";
 
 let client: SupabaseClient | null | undefined;
 

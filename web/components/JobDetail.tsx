@@ -61,6 +61,9 @@ export default function JobDetail({ job, backHref }: Props) {
                 <li key={reason}>{reason}</li>
               ))}
             </ul>
+            {job.occupation_title && (
+              <p className="moat-panel-basis">Based on the occupation: {job.occupation_title}</p>
+            )}
             <Link href="/moat-score" className="moat-panel-link">
               How the Moat Score works
             </Link>

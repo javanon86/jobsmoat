@@ -48,8 +48,8 @@ EXPOSURE_VALUE = {"E0": 0.0, "E1": 1.0, "E2": 0.5}
 ANCHORS = {
     "Using Your Hands to Handle": ("context", "hands-on work with tools and equipment"),
     "Physical Proximity": ("context", "working in close contact with people"),
-    "Responsible for Others' Health and Safety": ("context", "responsibility for people's health and safety"),
-    "Outdoors, Exposed to Weather": ("context", "work outdoors in changing conditions"),
+    "Health and Safety of Other Workers": ("context", "responsibility for other people's safety"),
+    "Outdoors, Exposed to All Weather Conditions": ("context", "work outdoors in changing conditions"),
     "Exposed to Hazardous Equipment": ("context", "work around hazardous equipment"),
     "Spend Time Standing": ("context", "being on your feet on site"),
     "Assisting and Caring for Others": ("activities", "caring for and assisting people"),
@@ -108,14 +108,26 @@ def load_onet(onet_dir: Path) -> dict[str, pd.DataFrame]:
         "task_ratings": _num(_read(_find(onet_dir, "Task Ratings.txt"))),
         "context": _num(_read(_find(onet_dir, "Work Context.txt"))),
         "activities": _num(_read(_find(onet_dir, "Work Activities.txt"))),
-        "skills": _num(_read(_find(onet_dir, "Skills.txt"))),
+        "skills": _num(_read_skills(onet_dir)),
         "knowledge": _num(_read(_find(onet_dir, "Knowledge.txt"))),
         "abilities": _num(_read(_find(onet_dir, "Abilities.txt"))),
         "job_zones": _read(_find(onet_dir, "Job Zones.txt")),
         "alt_titles": _read(_find(onet_dir, "Alternate Titles.txt", "Job Titles.txt")),
         "reported": _read(_find(onet_dir, "Sample of Reported Titles.txt", "Reported Titles.txt")),
     }
+    try:
+        d["related"] = _read(_find(onet_dir, "Related Occupations.txt"))
+    except FileNotFoundError:
+        d["related"] = pd.DataFrame(columns=["O*NET-SOC Code", "Related O*NET-SOC Code", "Relatedness Tier"])
     return d
+
+
+def _read_skills(onet_dir: Path) -> pd.DataFrame:
+    """O*NET 31.0 split Skills into Essential Skills + Transferable Skills; older releases have Skills."""
+    try:
+        return _read(_find(onet_dir, "Skills.txt"))
+    except FileNotFoundError:
+        return pd.concat([_read(_find(onet_dir, "Essential Skills.txt")), _read(_find(onet_dir, "Transferable Skills.txt"))])
 
 
 # ----------------------------------------------------------------------------- scoring
@@ -174,7 +186,7 @@ def explain(phrases: list[str], exposure: float, exposed_task: str | None) -> li
     elif phrases:
         reasons.append(f"Stays human: {phrases[0]}")
     pct = int(round(exposure * 100 / 5) * 5)
-    if exposed_task and exposure >= 0.15:
+    if isinstance(exposed_task, str) and exposed_task and exposure >= 0.15:
         task = exposed_task.rstrip(".")
         task = task[0].lower() + task[1:]
         if len(task) > 90:
@@ -189,15 +201,86 @@ def explain(phrases: list[str], exposure: float, exposed_task: str | None) -> li
 
 
 
+# A few occupations whose O*NET names don't read like a job title
+DISPLAY_OVERRIDES = {
+    "49-9021.00": "HVAC Technician",
+    "53-3032.00": "Truck Driver (CDL)",
+    "43-4051.00": "Customer Service Representative",
+    "43-6014.00": "Administrative Assistant",
+    "37-3011.00": "Landscaper",
+    "49-3031.00": "Diesel Mechanic",
+    "33-3051.00": "Police Officer",
+}
+
+
+def _singular_word(word: str) -> str:
+    low = word.lower()
+    if len(low) > 4 and low.endswith("ies"):
+        return word[:-3] + "y"
+    if low.endswith(("sses", "xes", "ches", "shes", "zes")):
+        return word[:-2]
+    if low.endswith("s") and not low.endswith(("ss", "us")):
+        return word[:-1]
+    return word
+
+
+def _singular_phrase(phrase: str) -> str:
+    words = phrase.strip().split(" ")
+    words[-1] = _singular_word(words[-1])
+    return " ".join(words)
+
+
+def _clean(title: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\(.*?\)", "", title)).strip()
+
+
 def display_titles(d: dict[str, pd.DataFrame]) -> dict[str, str]:
-    """A friendly singular title per occupation: the first reported title shown in My Next Move."""
-    out: dict[str, str] = {}
+    """A friendly singular job title per occupation.
+    'Electricians' -> 'Electrician'; 'Cooks, Restaurant' -> 'Restaurant Cook'; list-style names like
+    'Plumbers, Pipefitters, and Steamfitters' -> the best-matching reported title ('Plumber')."""
+    occ = d["occupations"].set_index("O*NET-SOC Code")["Title"]
     rep = d["reported"]
-    col = "Reported Job Title" if "Reported Job Title" in rep.columns else rep.columns[1]
+    col = "Reported Job Title" if "Reported Job Title" in rep.columns else rep.columns[-2]
     shown_col = next((c for c in rep.columns if "Shown" in c), None)
-    pref = rep[rep[shown_col] == "Y"] if shown_col else rep
-    for code, g in pref.groupby("O*NET-SOC Code"):
-        out[code] = str(g[col].iloc[0]).strip()
+    out: dict[str, str] = {}
+    for code, onet_title in occ.items():
+        if code in DISPLAY_OVERRIDES:
+            out[code] = DISPLAY_OVERRIDES[code]
+            continue
+        helper = re.match(r"Helpers--(.+)", onet_title)
+        if helper:  # 'Helpers--Carpenters' -> 'Carpenter Helper'
+            out[code] = f"{_singular_phrase(helper.group(1).split(',')[0])} Helper"
+            continue
+        onet_title = re.sub(r"(\w+)/\w+", r"\1", onet_title)  # 'Directors/Managers' -> 'Directors'
+        onet_title = re.sub(r",\s*Except\b.*$", "", onet_title)  # drop ', Except Special Education'
+
+        parts = [p.strip() for p in onet_title.split(",")]
+        if len(parts) == 1 and " and " not in onet_title:
+            out[code] = _singular_phrase(onet_title)
+            continue
+        if len(parts) == 2 and len(parts[1].split()) <= 2 and " and " not in onet_title:
+            out[code] = f"{parts[1]} {_singular_phrase(parts[0])}"
+            continue
+        target = set(normalize(onet_title).split())
+        first = normalize(_singular_word(parts[0].split(" and ")[0].split()[0]))
+        best, best_key = None, None
+        rows = rep[rep["O*NET-SOC Code"] == code]
+        for title, shown in zip(rows[col], rows[shown_col] if shown_col else ["Y"] * len(rows)):
+            if not isinstance(title, str):
+                continue
+            clean = _clean(title)
+            words = normalize(clean).split()
+            if not words:
+                continue
+            precision = len(set(words) & target) / len(words)
+            key = (first in words, precision, shown == "Y", -len(words), -len(clean))
+            if precision >= 0.5 and (best_key is None or key > best_key):
+                best, best_key = clean, key
+        if best is None and len(parts) > 2:
+            # 'Computer, Automated Teller, and Office Machine Repairers' -> 'Computer Repairer'
+            head_noun = _singular_word(parts[-1].split(" and ")[-1].split()[-1])
+            best = f"{parts[0]} {head_noun}" if not parts[0].endswith(head_noun) else parts[0]
+        out[code] = best or _singular_phrase(parts[0].split(" and ")[0])
     return out
 
 
@@ -220,7 +303,7 @@ def build_titles(d: dict[str, pd.DataFrame], valid: set[str]) -> list[list[str]]
     for code, title in zip(d["occupations"]["O*NET-SOC Code"], d["occupations"]["Title"]):
         add(title, code, 4)
     alt = d["alt_titles"]
-    alt_col = next(c for c in alt.columns if c in ("Alternate Title", "Job Title", "Title"))
+    alt_col = next(c for c in ("Alternate Title", "Job Title") if c in alt.columns)
     for code, title in zip(alt["O*NET-SOC Code"], alt[alt_col]):
         add(title, code, 1)
     if "Short Title" in alt.columns:
@@ -253,20 +336,80 @@ def move_threshold(score: int) -> int:
     return 75 if score >= 75 else max(55, score + 10)
 
 
-def build_transitions(occ: pd.DataFrame, vectors: np.ndarray, skills: pd.DataFrame, per_occ: int = 8) -> dict:
+RELATED_BONUS = {"Primary-Short": 0.10, "Primary-Long": 0.06, "Supplemental": 0.03}
+DESTINATIONS_PATH = Path(__file__).with_name("destinations.txt")
+
+
+def load_destinations(occupations: pd.DataFrame, path: Path = DESTINATIONS_PATH) -> set[str]:
+    by_title = dict(zip(occupations["title"], occupations["code"]))
+    codes = set()
+    for line in path.read_text().splitlines():
+        title = line.split("#", 1)[0].strip()
+        if not title:
+            continue
+        if title in by_title:
+            codes.add(by_title[title])
+        else:
+            log.warning("Destination not in O*NET: %s", title)
+    return codes
+
+
+CURATED_BONUS = 0.4
+
+
+def curated_moves(occ: pd.DataFrame, titles: list[list[str]]) -> dict[str, set[str]]:
+    """Editorial moves (moat/moves.py) mapped onto O*NET codes: each occupation's v0 family gives a
+    few hand-picked target jobs, which get a ranking boost."""
+    from ..models import Job
+    from ..moat.moves import MOVES
+    from ..moat.score import score_job as score_rules
+    from .titles import TitleMatcher
+
+    matcher = TitleMatcher(titles)
+    targets_by_family: dict[str, set[str]] = {}
+    for family, moves in MOVES.items():
+        codes = set()
+        for m in moves:
+            hit = matcher.match(m["search"])
+            if hit:
+                codes.add(hit.code)
+        targets_by_family[family] = codes
+    out = {}
+    for r in occ.itertuples():
+        family = None
+        for title in (r.display_title, r.title):
+            family = score_rules(Job(source="index", source_job_id="0", title=title, url="-")).moat_family
+            if family:
+                break
+        out[r.code] = targets_by_family.get(family, set()) if family else set()
+    return out
+
+
+def build_transitions(occ: pd.DataFrame, vectors: np.ndarray, skills: pd.DataFrame, related: pd.DataFrame,
+                      destinations: set[str], curated: dict[str, set[str]] | None = None, per_occ: int = 8) -> dict:
+    """For each occupation, rank higher-moat moves among common destination jobs and O*NET's own
+    related occupations, by skill overlap, score gain and training gap."""
     sims = vectors @ vectors.T
+    bonus: dict[tuple[str, str], float] = {}
+    for a, b, tier in zip(related["O*NET-SOC Code"], related["Related O*NET-SOC Code"], related["Relatedness Tier"]):
+        bonus[(a, b)] = max(bonus.get((a, b), 0.0), RELATED_BONUS.get(tier, 0.0))
     codes = occ["code"].tolist()
     scores = occ["score"].to_numpy()
     zones = occ["job_zone"].fillna(3).to_numpy()
     out = {}
     for i, code in enumerate(codes):
         floor = move_threshold(int(scores[i]))
-        cand = np.where((scores >= floor) & (np.arange(len(codes)) != i))[0]
+        picks = (curated or {}).get(code, set())
+        allowed = np.array([c in destinations or c in picks or bonus.get((code, c), 0.0) > 0 for c in codes])
+        cand = np.where((scores >= floor) & (np.arange(len(codes)) != i) & allowed)[0]
         if len(cand) == 0:
             continue
         gain = (scores[cand] - scores[i]) / 100
         zone_up = np.clip(zones[cand] - zones[i], 0, None)
-        rank = 0.6 * sims[i, cand] + 0.3 * gain - 0.08 * zone_up
+        related_bonus = np.array([bonus.get((code, codes[j]), 0.0) + (CURATED_BONUS if codes[j] in picks else 0.0)
+                                  for j in cand])
+        big_jump = (zone_up >= 2).astype(float)  # e.g. no degree -> a graduate degree
+        rank = 0.7 * sims[i, cand] + 0.2 * gain - 0.08 * zone_up - 0.15 * big_jump + related_bonus
         order = cand[np.argsort(-rank)][:per_occ]
         moves = []
         for j in order:
@@ -280,6 +423,8 @@ def build_transitions(occ: pd.DataFrame, vectors: np.ndarray, skills: pd.DataFra
                 "gain": int(scores[j] - scores[i]),
                 "zone_change": int(zones[j] - zones[i]),
                 "shared_skills": shared,
+                "onet_related": bonus.get((code, codes[j]), 0.0) > 0,
+                "curated": codes[j] in picks,
             })
         out[code] = moves
     return out
@@ -310,8 +455,11 @@ def build(onet_dir: Path, exposure_path: Path, out_dirs: tuple[Path, ...] = (PKG
         phrases = []
         if r.code in anchors.index:
             row = anchors.loc[r.code].drop("H").dropna().sort_values(ascending=False)
-            phrases = [p for p, v in row.items() if v >= 0.55][:2]
-        title = display.get(r.code) or re.sub(r"s$", "", r.title.split(",")[0])
+            physical = max(row.get("physical work", 0), row.get("handling and moving materials", 0))
+            # keyboards count as "using your hands" in O*NET; only call it hands-on with real physical work
+            phrases = [p for p, v in row.items()
+                       if v >= 0.7 and not (p.startswith("hands-on") and physical < 0.5)][:2]
+        title = display.get(r.code) or _singular_title(r.title)
         records.append({
             "code": r.code,
             "title": r.title,
@@ -328,8 +476,10 @@ def build(onet_dir: Path, exposure_path: Path, out_dirs: tuple[Path, ...] = (PKG
     occ_out = pd.DataFrame(records).sort_values("code")
 
     vectors, skills = skill_profiles(d, occ_out["code"].tolist())
-    transitions = build_transitions(occ_out.reset_index(drop=True), vectors, skills)
+    destinations = load_destinations(occ_out)
     titles = build_titles(d, set(occ_out["code"]))
+    curated = curated_moves(occ_out, titles)
+    transitions = build_transitions(occ_out.reset_index(drop=True), vectors, skills, d["related"], destinations, curated)
 
     meta = {
         "model_version": MODEL_VERSION,

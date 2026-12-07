@@ -26,4 +26,4 @@ jobsmoat-collect = "jobsmoat_collector.cli:main"
 include = ["jobsmoat_collector*"]
 
 [tool.setuptools.package-data]
-jobsmoat_collector = ["data/*", "data/index/*"]
+jobsmoat_collector = ["data/*", "data/index/*", "index/destinations.txt"]

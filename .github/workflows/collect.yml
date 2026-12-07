@@ -25,6 +25,12 @@ jobs:
       - name: Install collector
         run: pip install -e collector
 
+      - name: Sync the JobsMoat Index into the database
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector load-index
+
       - name: Collect, score and load jobs
         working-directory: collector
         env:

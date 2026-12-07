@@ -46,6 +46,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </a>
             , sponsored by the U.S. Department of Labor.
           </p>
+          <p>
+            This site incorporates information from{" "}
+            <a href="https://www.onetcenter.org/database.html" target="_blank" rel="noopener noreferrer">
+              O*NET 31.0 Database
+            </a>{" "}
+            by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+              CC BY 4.0
+            </a>{" "}
+            license. O*NET® is a trademark of USDOL/ETA. JobsMoat has modified all or some of this information.
+            USDOL/ETA has not approved, endorsed, or tested these modifications.
+          </p>
         </footer>
       </body>
     </html>

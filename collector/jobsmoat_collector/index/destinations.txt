@@ -1,0 +1,123 @@
+# Destination occupations for "Check your job" career moves.
+# One exact O*NET occupation title per line. These are common, high-moat jobs with accessible
+# training. Moves are also drawn from O*NET's own related-occupation lists. A destination is only
+# suggested if it scores well above the person's current job. Rebuild the index after editing.
+
+# Healthcare
+Registered Nurses
+Licensed Practical and Licensed Vocational Nurses
+Nursing Assistants
+Home Health Aides
+Personal Care Aides
+Medical Assistants
+Phlebotomists
+Emergency Medical Technicians
+Paramedics
+Dental Assistants
+Dental Hygienists
+Respiratory Therapists
+Physical Therapist Assistants
+Occupational Therapy Assistants
+Surgical Technologists
+Radiologic Technologists and Technicians
+Diagnostic Medical Sonographers
+Massage Therapists
+Veterinary Technologists and Technicians
+Psychiatric Technicians
+Physical Therapists
+Occupational Therapists
+Speech-Language Pathologists
+Nurse Practitioners
+Physician Assistants
+Ophthalmic Medical Technicians
+Pharmacists
+
+# Skilled trades
+Electricians
+Plumbers, Pipefitters, and Steamfitters
+Heating, Air Conditioning, and Refrigeration Mechanics and Installers
+Carpenters
+Welders, Cutters, Solderers, and Brazers
+Construction Laborers
+Operating Engineers and Other Construction Equipment Operators
+Roofers
+Painters, Construction and Maintenance
+Sheet Metal Workers
+Electrical Power-Line Installers and Repairers
+Elevator and Escalator Installers and Repairers
+Solar Photovoltaic Installers
+Wind Turbine Service Technicians
+Drywall and Ceiling Tile Installers
+Brickmasons and Blockmasons
+Cement Masons and Concrete Finishers
+Insulation Workers, Mechanical
+Glaziers
+Structural Iron and Steel Workers
+
+# Installation, maintenance & repair
+Maintenance and Repair Workers, General
+Automotive Service Technicians and Mechanics
+Bus and Truck Mechanics and Diesel Engine Specialists
+Industrial Machinery Mechanics
+Telecommunications Line Installers and Repairers
+Aircraft Mechanics and Service Technicians
+Medical Equipment Repairers
+Security and Fire Alarm Systems Installers
+Mobile Heavy Equipment Mechanics, Except Engines
+Home Appliance Repairers
+Telecommunications Equipment Installers and Repairers, Except Line Installers
+
+# Public safety
+Firefighters
+Police and Sheriff's Patrol Officers
+Correctional Officers and Jailers
+Public Safety Telecommunicators
+Security Guards
+
+# Education & social services
+Preschool Teachers, Except Special Education
+Kindergarten Teachers, Except Special Education
+Elementary School Teachers, Except Special Education
+Special Education Teachers, Elementary School
+Teaching Assistants, Preschool, Elementary, Middle, and Secondary School, Except Special Education
+Childcare Workers
+Child, Family, and School Social Workers
+Mental Health Counselors
+Substance Abuse and Behavioral Disorder Counselors
+Rehabilitation Counselors
+Community Health Workers
+Healthcare Social Workers
+
+# Personal services & food
+Hairdressers, Hairstylists, and Cosmetologists
+Barbers
+Exercise Trainers and Group Fitness Instructors
+Chefs and Head Cooks
+Cooks, Restaurant
+Skincare Specialists
+Animal Caretakers
+
+# Transportation & equipment
+Heavy and Tractor-Trailer Truck Drivers
+Bus Drivers, Transit and Intercity
+Industrial Truck and Tractor Operators
+Crane and Tower Operators
+Flight Attendants
+Commercial Pilots
+
+# Inspection & technical
+Construction and Building Inspectors
+Occupational Health and Safety Technicians
+Civil Engineering Technologists and Technicians
+Surveyors
+
+# Outdoor
+Landscaping and Groundskeeping Workers
+Tree Trimmers and Pruners
+Pest Control Workers
+
+# Supervision & management
+Construction Managers
+First-Line Supervisors of Construction Trades and Extraction Workers
+First-Line Supervisors of Mechanics, Installers, and Repairers
+Food Service Managers
