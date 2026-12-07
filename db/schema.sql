@@ -138,6 +138,12 @@ create table if not exists alert_signups (
 
 alter table alert_signups enable row level security;
 
+-- Supabase already has the "anon" role; plain Postgres (tests, local dev) needs it created.
+do $$ begin
+    if not exists (select 1 from pg_roles where rolname = 'anon') then
+        create role anon nologin;
+    end if;
+end $$;
 drop policy if exists "anyone can sign up for alerts" on alert_signups;
 create policy "anyone can sign up for alerts" on alert_signups
     for insert to anon with check (true);
