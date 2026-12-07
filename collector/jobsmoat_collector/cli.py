@@ -148,6 +148,11 @@ def cmd_run(args, settings: Settings) -> int:
             log.info("Closed %d jobs outside %s", outside, ", ".join(settings.target_states))
         expired = db.deactivate_expired(conn, settings.job_ttl_days)
         log.info("Expired %d jobs not seen in %d days", expired, settings.job_ttl_days)
+        from .index import score_job
+
+        posts, _ = db.rescore_jobs(conn, score_job, only_unscored_posts=True)
+        if posts:
+            log.info("Scored %d new employer posts (waiting for review: %d)", posts, len(db.pending_posts(conn)))
         conn.close()
 
     if args.out:
@@ -271,9 +276,10 @@ def cmd_setup_accounts(args, settings: Settings) -> int:
         db.apply_accounts(conn)
         tables = conn.execute(
             """select string_agg(table_name, ', ' order by table_name) from information_schema.tables
-               where table_schema = 'public' and table_name in ('profiles', 'saved_jobs', 'applications')"""
+               where table_schema = 'public' and table_name in ('profiles', 'saved_jobs', 'applications', 'companies',
+                                                            'job_applications', 'application_messages', 'hidden_jobs')"""
         ).fetchone()[0]
-        bucket = conn.execute("select count(*) from storage.buckets where id = 'resumes'").fetchone()[0]
+        bucket = conn.execute("select count(*) from storage.buckets where id in ('resumes', 'applications')").fetchone()[0] == 2
     log.info("Account tables ready: %s; resume storage: %s", tables, "ready" if bucket else "MISSING")
     return 0
 
@@ -301,6 +307,33 @@ def cmd_score(args, settings: Settings) -> int:
     return 0
 
 
+def _ids(text: str | None) -> list[int]:
+    return [int(x) for x in (text or "").replace(" ", "").split(",") if x]
+
+
+def cmd_review_posts(args, settings: Settings) -> int:
+    """List employer posts waiting for review, then approve or reject the ids given."""
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    from .index import score_job
+
+    with db.connect(settings.database_url) as conn:
+        db.rescore_jobs(conn, score_job, only_unscored_posts=True)
+        approve, reject = _ids(args.approve), _ids(args.reject)
+        if approve or reject:
+            a, r = db.review_posts(conn, approve, reject)
+            log.info("Approved %d, rejected %d", a, r)
+            if a < len(approve):
+                log.warning("Some posts were not approved: a post needs a pay range (NY Labor Law 194-b)")
+        rows = db.pending_posts(conn)
+    print(f"{len(rows)} posts waiting for review")
+    for job_id, company, title, where, lo, hi, period, score, plan, created in rows:
+        pay = f"${lo:,.0f}-${hi or lo:,.0f}/{period}" if lo is not None else "NO PAY RANGE"
+        print(f"  #{job_id}  {title} | {company} | {where} | {pay} | Moat {score} | {plan} | {created:%Y-%m-%d}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="jobsmoat-collect", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -325,6 +358,10 @@ def main(argv=None) -> int:
     sub.add_parser("rescore", help="re-score active jobs with the current index").set_defaults(func=cmd_rescore)
     sub.add_parser("setup-accounts", help="create account tables and resume storage (Supabase)").set_defaults(
         func=cmd_setup_accounts)
+    rp = sub.add_parser("review-posts", help="list employer posts waiting for review; approve or reject them")
+    rp.add_argument("--approve", help="comma-separated job ids to publish")
+    rp.add_argument("--reject", help="comma-separated job ids to reject")
+    rp.set_defaults(func=cmd_review_posts)
     sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
     sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)
 

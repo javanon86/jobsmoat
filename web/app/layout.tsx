@@ -3,7 +3,8 @@ import Link from "next/link";
 import AccountLink from "@/components/AccountLink";
 import MobileMenu from "@/components/MobileMenu";
 import { getViewer } from "@/lib/auth";
-import NavLinks from "@/components/NavLinks";
+import NavLinks, { LogoTag, SideSwitch } from "@/components/NavLinks";
+import { getMyCompany } from "@/lib/employer";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +15,9 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const signedIn = Boolean(await getViewer());
+  const viewer = await getViewer();
+  const signedIn = Boolean(viewer);
+  const employer = Boolean(await getMyCompany(viewer));
   return (
     <html lang="en">
       <body>
@@ -28,10 +31,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span>
                 Jobs<span className="logo-accent">Moat</span>
               </span>
+              <LogoTag />
             </Link>
             <NavLinks />
-            <AccountLink signedIn={signedIn} />
-            <MobileMenu signedIn={signedIn} />
+            <div className="header-right">
+              <SideSwitch />
+              <AccountLink signedIn={signedIn} email={viewer?.email} employer={employer} />
+            </div>
+            <MobileMenu signedIn={signedIn} employer={employer} />
           </div>
         </header>
         <main className="site-main">{children}</main>

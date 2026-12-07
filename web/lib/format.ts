@@ -54,7 +54,7 @@ export function sourceLabel(source: string): string {
     return ({ indeed: "Indeed", linkedin: "LinkedIn", glassdoor: "Glassdoor", ziprecruiter: "ZipRecruiter",
       monster: "Monster", simplyhired: "SimplyHired" } as Record<string, string>)[site] || site;
   }
-  return ({ usajobs: "USAJOBS", adzuna: "Adzuna", greenhouse: "the employer's site", lever: "the employer's site",
+  return ({ jobsmoat: "JobsMoat", usajobs: "USAJOBS", adzuna: "Adzuna", greenhouse: "the employer's site", lever: "the employer's site",
     ashby: "the employer's site" } as Record<string, string>)[source] || "the original site";
 }
 

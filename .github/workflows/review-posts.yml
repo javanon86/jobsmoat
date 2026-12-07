@@ -1,0 +1,30 @@
+name: Review employer posts
+
+# Lists jobs employers posted on JobsMoat that are waiting for review.
+# To publish or reject, run it again with job ids (from the list) in the boxes.
+on:
+  workflow_dispatch:
+    inputs:
+      approve:
+        description: "Job ids to publish, comma-separated (leave empty to just list)"
+        required: false
+      reject:
+        description: "Job ids to reject, comma-separated"
+        required: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e collector
+      - name: Review posts
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APPROVE: ${{ github.event.inputs.approve }}
+          REJECT: ${{ github.event.inputs.reject }}
+        run: python -m jobsmoat_collector review-posts --approve "$APPROVE" --reject "$REJECT"

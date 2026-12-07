@@ -91,6 +91,18 @@ Visitors can browse and check their job without an account. **Apply** and **Save
 3. Authentication → Emails → templates "Magic link" and "Confirm signup": make the button link `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` so links work even when opened in a different browser or app.
 4. Before launch, set up custom SMTP (Authentication → Emails → SMTP) so sign-in emails aren't limited to a few per hour.
 
+## Employers (`/employers`)
+
+Employers post New York jobs directly on JobsMoat, free. Layout follows the big job sites, in JobsMoat's design.
+
+- **Pages:** `/employers` (landing), `/employers/pricing` (Free, Sponsored, Featured; paid plans are request-only until billing exists), `/employers/signup` (create the company after signing in), then a workspace with a left icon rail (a bottom tab bar on phones): Post a job, Jobs, Candidates, Messages, Insights, Company.
+- **Posts live in the `jobs` table** with `source = 'jobsmoat'`, so search, regions and Moat Scores work the same. A database trigger forces every new post into review (closed), blocks employers from approving their own posts or setting a Moat Score, and sends a post back to review when its title or description changes. The collector scores new posts on each run and never expires them early (60 days after the last edit).
+- **Review posts:** run the **Review employer posts** workflow in GitHub Actions. With empty boxes it lists posts waiting; put job ids in *approve* or *reject* and run again. A post needs a pay range to be approved (NY Labor Law 194-b). Locally: `python -m jobsmoat_collector review-posts --approve 12,13`.
+- **Applying:** job seekers apply on `/jobs/{id}/apply` with their saved or a new resume. The resume is copied into the private `applications` bucket, readable only by the applicant and the employer who posted the job. Each application has a message thread (`/messages`, `/employers/messages`).
+- **Fair hiring:** candidates are listed newest first. JobsMoat never scores, ranks or screens applicants (NYC Local Law 144).
+- **Job seekers:** signed-in home says hello, has *Add pay* / *Add commute* chips that tailor "Jobs for you", a resume nudge, and a *Not interested* button that hides a job everywhere (undo from the profile).
+- **Access-rule tests:** `db/tests/` runs the rules on plain Postgres with a small Supabase stand-in (see the top of `db/tests/employers_rls_test.sql`).
+
 ## Check your job (`/my-moves`)
 
 Visitors type their current job and see three things:

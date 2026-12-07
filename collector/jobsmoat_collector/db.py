@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
 ACCOUNTS_PATH = SCHEMA_PATH.parent / "accounts.sql"
+EMPLOYERS_PATH = SCHEMA_PATH.parent / "employers.sql"
 
 COLUMNS = (
     "dedupe_key", "source", "source_job_id", "source_priority", "title", "company", "location_text",
@@ -62,9 +63,10 @@ def apply_web_grants(conn: psycopg.Connection) -> None:
     conn.commit()
 
 
-def apply_accounts(conn: psycopg.Connection, path: Path = ACCOUNTS_PATH) -> None:
-    """Accounts tables, resume storage and policies (Supabase only)."""
+def apply_accounts(conn: psycopg.Connection, path: Path = ACCOUNTS_PATH, employers: Path = EMPLOYERS_PATH) -> None:
+    """Accounts and employer tables, resume storage and policies (Supabase only)."""
     conn.execute(path.read_text())
+    conn.execute(employers.read_text())
     conn.commit()
 
 
@@ -164,7 +166,8 @@ def deactivate_missing_from_boards(conn: psycopg.Connection, boards: list[Board]
 
 def deactivate_expired(conn: psycopg.Connection, ttl_days: int) -> int:
     cur = conn.execute(
-        "update jobs set is_active = false where is_active and last_seen_at < now() - make_interval(days => %s)",
+        "update jobs set is_active = false where is_active and last_seen_at < now() - "
+        "case when source = 'jobsmoat' then interval '60 days' else make_interval(days => %s) end",
         (ttl_days,),
     )
     conn.commit()
@@ -209,16 +212,18 @@ def sync_boards(conn: psycopg.Connection, boards: list[Board]) -> int:
 def deactivate_outside_states(conn: psycopg.Connection, states: tuple[str, ...]) -> int:
     """Close active jobs outside the states JobsMoat covers (or with no known state)."""
     cur = conn.execute(
-        "update jobs set is_active = false where is_active and (state is null or not (state = any(%s)))",
+        "update jobs set is_active = false where is_active and source <> 'jobsmoat' "
+        "and (state is null or not (state = any(%s)))",
         (list(states),),
     )
     conn.commit()
     return cur.rowcount
 
 
-def rescore_jobs(conn: psycopg.Connection, score) -> tuple[int, int]:
+def rescore_jobs(conn: psycopg.Connection, score, only_unscored_posts: bool = False) -> tuple[int, int]:
     """Re-run scoring on every active job (after the index or matcher improves) and fill in
-    city/state for jobs whose location was only "US". Returns (rescored, located)."""
+    city/state for jobs whose location was only "US". Returns (rescored, located).
+    With only_unscored_posts, score just the jobs employers posted on JobsMoat that have no score yet."""
     from .models import Job
     from .normalize import find_city_state
 
@@ -227,7 +232,8 @@ def rescore_jobs(conn: psycopg.Connection, score) -> tuple[int, int]:
     rows = conn.execute(
         """select id, source, source_job_id, title, url, workplace_type, description_snippet, state,
                   city, county, location_text
-           from jobs where is_active"""
+           from jobs where """
+        + ("source = 'jobsmoat' and moat_score is null" if only_unscored_posts else "is_active")
     ).fetchall()
     rescored = located = 0
     updates = []
@@ -257,3 +263,30 @@ def rescore_jobs(conn: psycopg.Connection, score) -> tuple[int, int]:
         )
     conn.commit()
     return rescored, located
+
+
+def pending_posts(conn: psycopg.Connection) -> list[tuple]:
+    """Jobs employers posted on JobsMoat that are waiting for review."""
+    return conn.execute(
+        """select j.id, c.name, j.title, j.location_text, j.salary_min, j.salary_max, j.salary_period,
+                  j.moat_score, j.sponsor_plan, j.first_seen_at
+           from jobs j left join companies c on c.id = j.company_id
+           where j.source = 'jobsmoat' and j.review_status = 'pending'
+           order by j.first_seen_at"""
+    ).fetchall()
+
+
+def review_posts(conn: psycopg.Connection, approve: list[int], reject: list[int]) -> tuple[int, int]:
+    """Approve (publish) or reject employer posts. A post must have a pay range to be approved
+    (New York pay transparency law)."""
+    a = conn.execute(
+        """update jobs set review_status = 'approved', is_active = true, last_seen_at = now()
+           where source = 'jobsmoat' and id = any(%s) and salary_min is not null""",
+        (approve,),
+    ).rowcount
+    r = conn.execute(
+        "update jobs set review_status = 'rejected', is_active = false where source = 'jobsmoat' and id = any(%s)",
+        (reject,),
+    ).rowcount
+    conn.commit()
+    return a, r

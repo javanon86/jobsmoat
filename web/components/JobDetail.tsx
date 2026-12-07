@@ -4,7 +4,7 @@ import { BAND_LABEL, EMPLOYMENT_LABEL, WORKPLACE_LABEL, formatSalary, locationLi
 import MoatBadge from "./MoatBadge";
 import ShareButton from "./ShareButton";
 import { trainingKeyword } from "@/lib/training";
-import { toggleSavedJob } from "@/app/account/actions";
+import { hideJob, toggleSavedJob } from "@/app/account/actions";
 
 type Props = { job: Job; backHref?: string; signedIn?: boolean; saved?: boolean; returnPath?: string };
 
@@ -29,8 +29,9 @@ export default function JobDetail({ job, backHref, signedIn = false, saved = fal
   const type = job.employment_type ? EMPLOYMENT_LABEL[job.employment_type] || job.employment_type : null;
   const workplace = job.workplace_type ? WORKPLACE_LABEL[job.workplace_type] : null;
   // Apply and "read the full posting" go through /apply: sign-in first, then it's tracked
-  const applyHref = `/apply/${job.id}`;
-  const external = signedIn ? { target: "_blank", rel: "noopener" } : {};
+  const direct = job.source === "jobsmoat"; // posted on JobsMoat: apply here
+  const applyHref = direct ? `/jobs/${job.id}/apply` : `/apply/${job.id}`;
+  const external = signedIn && !direct ? { target: "_blank", rel: "noopener" } : {};
 
   return (
     <article className="job-detail">
@@ -46,8 +47,8 @@ export default function JobDetail({ job, backHref, signedIn = false, saved = fal
         <p className="job-detail-meta">{[salary, type].filter(Boolean).join(" · ")}</p>
         <div className="job-detail-actions">
           <a className="button button-primary apply-button" href={applyHref} {...external}>
-            {fromEmail ? `View on ${sourceLabel(job.source)}` : `Apply on ${sourceLabel(job.source)}`}
-            <span aria-hidden="true"> ↗</span>
+            {direct ? "Apply now" : fromEmail ? `View on ${sourceLabel(job.source)}` : `Apply on ${sourceLabel(job.source)}`}
+            {!direct && <span aria-hidden="true"> ↗</span>}
           </a>
           <form action={toggleSavedJob}>
             <input type="hidden" name="job_id" value={job.id} />
@@ -58,7 +59,19 @@ export default function JobDetail({ job, backHref, signedIn = false, saved = fal
             </button>
           </form>
           <ShareButton path={`/jobs/${job.id}`} title={job.title} />
+          {signedIn && (
+            <form action={hideJob}>
+              <input type="hidden" name="job_id" value={job.id} />
+              <input type="hidden" name="back" value={returnPath || "/"} />
+              <button type="submit" className="icon-button" aria-label="Not interested" title="Not interested">
+                <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                  <path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM5 5l10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            </form>
+          )}
         </div>
+        {direct && <p className="direct-note">Posted on JobsMoat · apply in about a minute</p>}
         {!signedIn && <p className="apply-note">Free account required to apply. Track every job you apply to.</p>}
       </header>
 
@@ -124,7 +137,16 @@ export default function JobDetail({ job, backHref, signedIn = false, saved = fal
           <span aria-hidden="true">→</span>
         </Link>
 
-        {job.description_snippet ? (
+        {direct && job.description ? (
+          <section className="job-detail-description">
+            <h3>Full job description</h3>
+            {job.description.split(/\n{2,}/).map((para, i) => (
+              <p key={i} className="pre-line">
+                {para}
+              </p>
+            ))}
+          </section>
+        ) : job.description_snippet ? (
           <section className="job-detail-description">
             <h3>About the role</h3>
             <p>{job.description_snippet}</p>

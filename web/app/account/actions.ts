@@ -124,6 +124,12 @@ export async function deleteAccount(form: FormData): Promise<void> {
   if (String(form.get("confirm") || "").trim().toUpperCase() !== "DELETE") redirect("/profile?confirm=1#delete");
   const { data: files } = await db.storage.from("resumes").list(viewer.id);
   if (files?.length) await db.storage.from("resumes").remove(files.map((f) => `${viewer.id}/${f.name}`));
+  // resumes sent with applications on JobsMoat
+  const { data: sent } = await db.from("job_applications").select("id").eq("applicant_id", viewer.id).limit(1000);
+  for (const app of sent ?? []) {
+    const { data: appFiles } = await db.storage.from("applications").list(String(app.id));
+    if (appFiles?.length) await db.storage.from("applications").remove(appFiles.map((f) => `${app.id}/${f.name}`));
+  }
   const { error } = await db.rpc("delete_my_account");
   if (error) {
     console.error("account delete failed", error.message);
@@ -131,4 +137,50 @@ export async function deleteAccount(form: FormData): Promise<void> {
   }
   await db.auth.signOut();
   redirect("/?account_deleted=1");
+}
+
+// ----------------------------------------------------------------------------- not interested
+
+export async function hideJob(form: FormData): Promise<void> {
+  const jobId = Number(form.get("job_id"));
+  const back = safeNext(form.get("back"), "/");
+  const { viewer, db } = await requireViewer(back);
+  if (!Number.isInteger(jobId) || jobId <= 0) return;
+  if (form.get("undo") === "1") {
+    await db.from("hidden_jobs").delete().eq("user_id", viewer.id).eq("job_id", jobId);
+  } else {
+    const { error } = await db.from("hidden_jobs").upsert({ user_id: viewer.id, job_id: jobId }, { ignoreDuplicates: true });
+    if (error) console.error("hide job failed", error.message);
+  }
+  revalidatePath("/", "layout");
+  // after hiding, drop the job from the URL so the next one shows
+  if (form.get("undo") !== "1") redirect(back.replace(/([?&])job=\d+&?/, "$1").replace(/[?&]$/, ""));
+}
+
+// ----------------------------------------------------------------------------- pay and commute
+
+export async function savePreferences(_prev: FormState, form: FormData): Promise<FormState> {
+  const back = safeNext(form.get("back"), "/");
+  const { viewer, db } = await requireViewer(back);
+  const rawPay = String(form.get("desired_pay") || "").replace(/[$,\s]/g, "");
+  const pay = rawPay ? Number(rawPay) : null;
+  const period = String(form.get("desired_pay_period") || "year");
+  const commute = String(form.get("commute_from") || "").trim().slice(0, 120) || null;
+  if (pay !== null && (!Number.isFinite(pay) || pay <= 0 || pay > 5_000_000)) {
+    return { ok: false, message: "Enter pay as a number, like 25 or 65000." };
+  }
+  if (!["hour", "year"].includes(period)) return { ok: false, message: "Choose per hour or per year." };
+  const { error } = await db.from("profiles").upsert({
+    id: viewer.id,
+    desired_pay: pay,
+    desired_pay_period: pay === null ? null : period,
+    commute_from: commute,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) {
+    console.error("preferences save failed", error.message);
+    return { ok: false, message: "Couldn't save. Please try again." };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Saved. Your job list is updated." };
 }

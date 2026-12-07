@@ -9,6 +9,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const job = await getJob(id);
   if (!job) return NextResponse.redirect(new URL("/?missing=1", request.url));
 
+  // Jobs posted on JobsMoat are applied to here, not on another site
+  if (job.source === "jobsmoat") return NextResponse.redirect(new URL(`/jobs/${id}/apply`, request.url));
+
   const viewer = await getViewer();
   if (!viewer) return NextResponse.redirect(new URL(loginHref(`/apply/${id}`, "apply"), request.url));
 

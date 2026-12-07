@@ -24,6 +24,7 @@ export type Job = {
   salary_currency: string | null;
   url: string;
   description_snippet: string | null;
+  description?: string | null;
   posted_at: string | null;
   moat_score: number | null;
   moat_band: "strong" | "moderate" | "exposed" | null;
@@ -47,6 +48,19 @@ export type SearchParams = {
   page?: string;
 };
 
+/** Extra filters for a signed-in person's "Jobs for you" list. */
+export type SearchOptions = {
+  exclude?: number[]; // jobs they marked Not interested
+  minPay?: { amount: number; period: "hour" | "year" }; // hide jobs that top out below this
+};
+
+const HOURS_PER_YEAR = 2080;
+
+function payFloor(minPay: NonNullable<SearchOptions["minPay"]>): { yearly: number; hourly: number } {
+  const yearly = minPay.period === "year" ? minPay.amount : minPay.amount * HOURS_PER_YEAR;
+  return { yearly: Math.round(yearly), hourly: Math.round((yearly / HOURS_PER_YEAR) * 100) / 100 };
+}
+
 export type SearchResult = { jobs: Job[]; total: number; page: number; pageSize: number; usingSample: boolean };
 
 export const PAGE_SIZE = 20;
@@ -55,7 +69,7 @@ export const DEFAULT_MIN_MOAT = 0; // show every job; highest Moat Score first
 const COLUMNS =
   "id,source,source_job_id,title,company,location_text,city,state,country,county,region,workplace_type,employment_type," +
   "salary_min,salary_max,salary_period,salary_currency,url,description_snippet,posted_at,moat_score,moat_band," +
-  "moat_family,moat_confidence,moat_reasons,moat_model_version,soc_code,occupation_title";
+  "moat_family,moat_confidence,moat_reasons,moat_model_version,soc_code,occupation_title,description";
 
 let client: SupabaseClient | null | undefined;
 
@@ -91,7 +105,7 @@ function pageOf(params: SearchParams): number {
 
 // ---------------------------------------------------------------------------- Supabase
 
-async function searchSupabase(db: SupabaseClient, params: SearchParams): Promise<SearchResult> {
+async function searchSupabase(db: SupabaseClient, params: SearchParams, opts: SearchOptions = {}): Promise<SearchResult> {
   const page = pageOf(params);
   let query = db.from("jobs").select(COLUMNS, { count: "exact" }).eq("is_active", true).gte("moat_score", minMoat(params));
 
@@ -109,6 +123,14 @@ async function searchSupabase(db: SupabaseClient, params: SearchParams): Promise
   if (params.type) query = query.eq("employment_type", params.type);
   const days = Number(params.posted);
   if (days > 0) query = query.gte("posted_at", new Date(Date.now() - days * 86_400_000).toISOString());
+  if (opts.exclude?.length) query = query.not("id", "in", `(${opts.exclude.map(Number).join(",")})`);
+  if (opts.minPay) {
+    const { yearly, hourly } = payFloor(opts.minPay);
+    // keep jobs with no listed pay, and jobs whose top of range reaches the person's pay
+    query = query.or(
+      `salary_max.is.null,salary_period.not.in.(hour,year),and(salary_period.eq.year,salary_max.gte.${yearly}),and(salary_period.eq.hour,salary_max.gte.${hourly})`,
+    );
+  }
 
   query =
     params.sort === "new"
@@ -123,7 +145,7 @@ async function searchSupabase(db: SupabaseClient, params: SearchParams): Promise
 
 // ---------------------------------------------------------------------------- sample data (no database configured)
 
-function searchSample(params: SearchParams): SearchResult {
+function searchSample(params: SearchParams, opts: SearchOptions = {}): SearchResult {
   const page = pageOf(params);
   const terms = (params.q || "").toLowerCase().split(/\s+/).filter(Boolean);
   const where = parseWhere(params.l);
@@ -143,6 +165,16 @@ function searchSample(params: SearchParams): SearchResult {
   if (params.workplace) jobs = jobs.filter((j) => j.workplace_type === params.workplace);
   if (params.type) jobs = jobs.filter((j) => j.employment_type === params.type);
   if (cutoff) jobs = jobs.filter((j) => j.posted_at && Date.parse(j.posted_at) >= cutoff);
+  if (opts.exclude?.length) jobs = jobs.filter((j) => !opts.exclude!.includes(j.id));
+  if (opts.minPay) {
+    const { yearly, hourly } = payFloor(opts.minPay);
+    jobs = jobs.filter((j) => {
+      if (j.salary_max === null) return true;
+      if (j.salary_period === "year") return j.salary_max >= yearly;
+      if (j.salary_period === "hour") return j.salary_max >= hourly;
+      return true;
+    });
+  }
 
   jobs = [...jobs].sort((a, b) =>
     params.sort === "new"
@@ -155,9 +187,9 @@ function searchSample(params: SearchParams): SearchResult {
 
 // ---------------------------------------------------------------------------- public API
 
-export async function searchJobs(params: SearchParams): Promise<SearchResult> {
+export async function searchJobs(params: SearchParams, opts: SearchOptions = {}): Promise<SearchResult> {
   const db = supabase();
-  return db ? searchSupabase(db, params) : searchSample(params);
+  return db ? searchSupabase(db, params, opts) : searchSample(params, opts);
 }
 
 export async function getJob(id: number): Promise<Job | null> {

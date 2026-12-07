@@ -53,6 +53,19 @@ export default function TermsPage() {
         there under their terms. We note that you opened the job so it appears in your application tracker. Whether and
         how an employer responds is up to them.
       </p>
+      <p>
+        Jobs marked &quot;Posted on JobsMoat&quot; are applied to here. Your application goes only to the employer who
+        posted the job.
+      </p>
+
+      <h2>Employers</h2>
+      <p>
+        If you post jobs, you agree that each post is a real, open job in New York State, that it states the pay range
+        you in good faith expect to pay as New York law requires, and that it follows equal employment opportunity and
+        other employment laws. We review posts before they go live and may decline or remove any post. Use applicant
+        information only to consider people for the job they applied to. Moat Scores can&apos;t be bought or changed.
+        Paid plans are described on the pricing page and are never charged without your agreement.
+      </p>
 
       <h2>Job alerts</h2>
       <p>If you sign up for alerts, we&apos;ll email you jobs that match. You can unsubscribe at any time.</p>

@@ -6,17 +6,26 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { signOut } from "@/app/login/actions";
 
-const LINKS = [
-  { href: "/", label: "Find jobs" },
-  { href: "/my-moves", label: "Check your job" },
-  { href: "/training", label: "Find training" },
-  { href: "/moat-score", label: "How the Moat Score works" },
-];
+import { EMPLOYER_LINKS, SEEKER_LINKS, isEmployerPath } from "./NavLinks";
 
 /** Phone header menu: Sign up / Log in on top, then the site links. */
-export default function MobileMenu({ signedIn }: { signedIn: boolean }) {
+export default function MobileMenu({ signedIn, employer = false }: { signedIn: boolean; employer?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const inEmployer = isEmployerPath(pathname);
+  const LINKS = inEmployer
+    ? [
+        ...EMPLOYER_LINKS,
+        { href: "/employers/candidates", label: "Candidates" },
+        { href: "/employers/messages", label: "Messages" },
+        { href: "/employers/insights", label: "Hiring insights" },
+        { href: "/", label: "Find jobs (job seekers)" },
+      ]
+    : [
+        ...SEEKER_LINKS,
+        ...(signedIn ? [{ href: "/messages", label: "Messages" }] : []),
+        { href: employer ? "/employers/jobs" : "/employers", label: employer ? "Employer dashboard" : "Employers / Post a job" },
+      ];
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -72,6 +81,7 @@ export default function MobileMenu({ signedIn }: { signedIn: boolean }) {
               </Link>
             ))}
           </nav>
+          {!inEmployer && (
           <div className="mobile-menu-card">
             <p className="mobile-menu-card-title">Keep your resume ready</p>
             <p>Save jobs, track every application and have your resume on hand when you apply.</p>
@@ -83,6 +93,7 @@ export default function MobileMenu({ signedIn }: { signedIn: boolean }) {
               {signedIn ? "Add my resume" : "Create free account"}
             </Link>
           </div>
+          )}
         </div>,
         document.body,
       )}

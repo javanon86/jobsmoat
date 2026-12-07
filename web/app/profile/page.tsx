@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import MoatBadge from "@/components/MoatBadge";
-import { deleteAccount, deleteResume, toggleSavedJob, updateApplication } from "@/app/account/actions";
+import { deleteAccount, deleteResume, hideJob, toggleSavedJob, updateApplication } from "@/app/account/actions";
+import ForYouPrefs from "@/components/ForYouPrefs";
 import { signOut } from "@/app/login/actions";
 import { getViewer, loginHref } from "@/lib/auth";
 import { locationLine } from "@/lib/format";
@@ -19,6 +20,17 @@ const JOB_FIELDS = "id,title,company,location_text,city,state,workplace_type,moa
 type JobSummary = Pick<Job, "id" | "title" | "company" | "location_text" | "city" | "state" | "workplace_type" | "moat_score" | "moat_band">;
 type SavedRow = { created_at: string; job: JobSummary | null };
 type AppRow = { job_id: number; status: string; updated_at: string; job: JobSummary | null };
+
+// The employer's hiring step, for jobs applied to on JobsMoat
+const DIRECT_STATUS: Record<string, string> = {
+  new: "Sent",
+  reviewing: "Being reviewed",
+  interviewing: "Interviewing",
+  offer: "Offer",
+  hired: "Hired",
+  not_selected: "Not selected",
+  withdrawn: "Withdrawn",
+};
 
 const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -42,11 +54,17 @@ export default async function ProfilePage({ searchParams }: Props) {
   const params = await searchParams;
   const db = (await supabaseForUser())!;
 
-  const [{ data: profile }, { data: saved }, { data: apps }] = await Promise.all([
+  const [{ data: profile }, { data: saved }, { data: apps }, { data: prefs }, { data: direct }, { data: hidden }] = await Promise.all([
     db.from("profiles").select("full_name,current_job,location,resume_name,resume_uploaded_at").eq("id", viewer.id).maybeSingle(),
     db.from("saved_jobs").select(`created_at, job:jobs(${JOB_FIELDS})`).order("created_at", { ascending: false }).limit(100),
     db.from("applications").select(`job_id,status,updated_at, job:jobs(${JOB_FIELDS})`).order("updated_at", { ascending: false }).limit(200),
+    db.from("profiles").select("desired_pay,desired_pay_period,commute_from").eq("id", viewer.id).maybeSingle(),
+    db.from("job_applications").select("id,job_id,status").eq("applicant_id", viewer.id).limit(500),
+    db.from("hidden_jobs").select(`created_at, job:jobs(${JOB_FIELDS})`).eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(50),
   ]);
+  // Jobs applied to on JobsMoat: the employer's hiring step and the conversation
+  const directByJob = new Map(((direct ?? []) as { id: number; job_id: number; status: string }[]).map((d) => [d.job_id, d]));
+  const hiddenRows = ((hidden ?? []) as unknown as SavedRow[]).filter((r) => r.job);
   const savedRows = ((saved ?? []) as unknown as SavedRow[]).filter((r) => r.job);
   const appRows = (apps ?? []) as unknown as AppRow[];
   const p = profile ?? { full_name: null, current_job: null, location: null, resume_name: null, resume_uploaded_at: null };
@@ -86,7 +104,13 @@ export default async function ProfilePage({ searchParams }: Props) {
         )}
       </section>
 
-      <section className="profile-card">
+      <section className="profile-card" id="preferences">
+        <h2>Jobs for you</h2>
+        <p className="muted">Your home page shows jobs near where you commute from and at or above the pay you want.</p>
+        <ForYouPrefs pay={prefs?.desired_pay ? Number(prefs.desired_pay) : null} period={prefs?.desired_pay_period ?? null} commute={prefs?.commute_from ?? null} />
+      </section>
+
+      <section className="profile-card" id="resume">
         <h2>Resume</h2>
         {p.resume_name ? (
           <div className="resume-current">
@@ -112,7 +136,7 @@ export default async function ProfilePage({ searchParams }: Props) {
         <ResumeForm hasResume={Boolean(p.resume_name)} />
       </section>
 
-      <section className="profile-card">
+      <section className="profile-card" id="saved">
         <h2>Saved jobs {savedRows.length > 0 && <span className="count">{savedRows.length}</span>}</h2>
         {savedRows.length === 0 ? (
           <p className="muted">
@@ -156,7 +180,13 @@ export default async function ProfilePage({ searchParams }: Props) {
                   <p className="muted">This job is no longer listed.</p>
                 )}
                 <div className="profile-row-actions">
-                  <StatusSelect jobId={row.job_id} status={row.status} />
+                  {directByJob.has(row.job_id) ? (
+                    <Link href={`/messages/${directByJob.get(row.job_id)!.id}`} className="button button-secondary button-sm">
+                      {DIRECT_STATUS[directByJob.get(row.job_id)!.status] || "Applied"} · Messages
+                    </Link>
+                  ) : (
+                    <StatusSelect jobId={row.job_id} status={row.status} />
+                  )}
                   <form action={updateApplication}>
                     <input type="hidden" name="job_id" value={row.job_id} />
                     <input type="hidden" name="remove" value="1" />
@@ -170,6 +200,30 @@ export default async function ProfilePage({ searchParams }: Props) {
           </ul>
         )}
       </section>
+
+      {hiddenRows.length > 0 && (
+        <section className="profile-card" id="hidden">
+          <h2>
+            Not interested <span className="count">{hiddenRows.length}</span>
+          </h2>
+          <p className="muted">These jobs are hidden from your lists.</p>
+          <ul className="profile-list">
+            {hiddenRows.map(({ job }) => (
+              <li key={job!.id}>
+                <JobLine job={job!} />
+                <form action={hideJob}>
+                  <input type="hidden" name="job_id" value={job!.id} />
+                  <input type="hidden" name="undo" value="1" />
+                  <input type="hidden" name="back" value="/profile" />
+                  <button type="submit" className="link-button">
+                    Show again
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="profile-card profile-danger" id="delete">
         <h2>Delete account</h2>

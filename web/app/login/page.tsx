@@ -34,13 +34,28 @@ export default async function LoginPage({ searchParams }: Props) {
         : reason === "save"
           ? "Create an account to save jobs"
           : "Create an account";
-  const lead = mode === "login" ? "Welcome back." : "Save jobs, track every application and keep your resume ready.";
+  const forEmployer = params.for === "employer" || next.startsWith("/employers");
+  const lead = forEmployer
+    ? mode === "login"
+      ? "Log in to your employer account."
+      : "Create your login, then add your company. Posting is free."
+    : mode === "login"
+      ? "Welcome back."
+      : "Save jobs, track every application and keep your resume ready.";
   const error = params.error ? ERRORS[params.error] || ERRORS.link : null;
 
   return (
     <article className="auth-card">
       <p className="auth-pill">
-        <span aria-hidden="true">★</span> <strong>Find work</strong> where AI makes you more valuable
+        {forEmployer ? (
+          <>
+            <span aria-hidden="true">★</span> <strong>Hire</strong> for work AI can&apos;t replace
+          </>
+        ) : (
+          <>
+            <span aria-hidden="true">★</span> <strong>Find work</strong> where AI makes you more valuable
+          </>
+        )}
       </p>
       <h1>{title}</h1>
       <p className="auth-lead">{lead}</p>

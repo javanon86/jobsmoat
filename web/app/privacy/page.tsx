@@ -75,6 +75,12 @@ export default function PrivacyPage() {
         When you click &quot;Apply&quot;, you leave JobsMoat for the employer&apos;s or job board&apos;s site. Their
         privacy policies apply there.
       </p>
+      <p>
+        Some jobs are posted directly on JobsMoat. When you apply to one of those, we send the employer who posted it
+        the name, email, phone number, note and resume you include, and you and that employer can message each other
+        here. No other employer sees your application. Employers who post on JobsMoat give us their company name, their
+        name and their phone number; we never show the phone number to job seekers.
+      </p>
 
       <h2>How long we keep it</h2>
       <p>

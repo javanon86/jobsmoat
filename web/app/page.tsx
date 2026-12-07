@@ -6,7 +6,10 @@ import { getMyProfile, getViewer, isJobSaved } from "@/lib/auth";
 import JobCard from "@/components/JobCard";
 import JobDetail from "@/components/JobDetail";
 import SearchForm from "@/components/SearchForm";
-import { getJob, minMoat, searchJobs, type SearchParams } from "@/lib/jobs";
+import ForYouPrefs from "@/components/ForYouPrefs";
+import { getJob, minMoat, searchJobs, type SearchOptions, type SearchParams } from "@/lib/jobs";
+import { regionFor } from "@/lib/regions";
+import { supabaseForUser } from "@/lib/supabase/server";
 import { withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
 
@@ -24,10 +27,55 @@ function toParams(raw: Record<string, string | string[] | undefined>): SearchPar
   return out as SearchParams;
 }
 
+type ForYou = {
+  first: string | null;
+  pay: number | null;
+  period: "hour" | "year" | null;
+  commute: string | null;
+  hasResume: boolean;
+  hidden: number[];
+};
+
+/** A signed-in person's name, pay and commute preferences and the jobs they marked Not interested. */
+async function forYou(userId: string): Promise<ForYou | null> {
+  const db = await supabaseForUser();
+  if (!db) return null;
+  const [{ data: p, error }, { data: hidden }] = await Promise.all([
+    db.from("profiles").select("full_name,desired_pay,desired_pay_period,commute_from,resume_name").eq("id", userId).maybeSingle(),
+    db.from("hidden_jobs").select("job_id").eq("user_id", userId).order("created_at", { ascending: false }).limit(500),
+  ]);
+  if (error) return null; // preferences columns not set up yet
+  return {
+    first: p?.full_name?.split(" ")[0] ?? null,
+    pay: p?.desired_pay ? Number(p.desired_pay) : null,
+    period: p?.desired_pay_period ?? null,
+    commute: p?.commute_from ?? null,
+    hasResume: Boolean(p?.resume_name),
+    hidden: (hidden ?? []).map((h) => h.job_id as number),
+  };
+}
+
 export default async function SearchPage({ searchParams }: PageProps) {
   const raw = await searchParams;
   const params = toParams(raw);
-  const result = await searchJobs(params);
+  const viewer = await getViewer();
+  const isLanding = Object.keys(params).length === 0;
+  const you = viewer ? await forYou(viewer.id) : null;
+
+  // Signed in: hide Not interested jobs everywhere; on the home page also match pay and commute
+  const opts: SearchOptions = { exclude: you?.hidden };
+  const listParams: SearchParams = { ...params };
+  if (isLanding && you) {
+    if (you.pay && you.period) opts.minPay = { amount: you.pay, period: you.period };
+    if (you.commute) listParams.l = regionFor(you.commute) || you.commute;
+  }
+  let result = await searchJobs(listParams, opts);
+  let widened = false;
+  if (isLanding && listParams.l && result.total < 5) {
+    // nothing nearby yet: show the rest of New York
+    result = await searchJobs({ ...params, l: "New York State" }, opts);
+    widened = true;
+  }
   const selectedId = Number(Array.isArray(raw.job) ? raw.job[0] : raw.job);
   const explicit = Number.isInteger(selectedId) && selectedId > 0;
   const selected = explicit
@@ -37,9 +85,6 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const base = params as Record<string, string | undefined>;
   const totalPages = Math.max(1, Math.ceil(result.total / result.pageSize));
   const moat = minMoat(params);
-  // The landing view has no search or filters yet: show the welcome column
-  const isLanding = Object.keys(params).length === 0;
-  const viewer = await getViewer();
   const me = isLanding ? await getMyProfile(viewer) : null;
   const here = isLanding ? me?.location || (await visitorLocation()) : "";
   const saved = selected ? await isJobSaved(viewer, selected.id) : false;
@@ -69,7 +114,37 @@ export default async function SearchPage({ searchParams }: PageProps) {
 
       <div className={`results${explicit && selected ? " has-selection" : ""}`}>
         <div className="results-list">
-          {isLanding ? (
+          {isLanding && you ? (
+            <section className="welcome for-you">
+              <h1 className="welcome-title">Hello{you.first ? `, ${you.first}` : ""}</h1>
+              <p className="welcome-tagline">Jobs for you across New York, strongest Moat Score first.</p>
+              <ForYouPrefs pay={you.pay} period={you.period} commute={you.commute} />
+              {!you.hasResume && (
+                <Link href="/profile#resume" className="nudge-card">
+                  <span className="nudge-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="26" height="26">
+                      <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <span>
+                    <strong>Make applying faster</strong>
+                    <span className="muted"> Add your resume once and use it for every job posted on JobsMoat.</span>
+                  </span>
+                  <span aria-hidden="true">→</span>
+                </Link>
+              )}
+              <h2 className="list-title">Jobs for you</h2>
+              <p className="results-count">
+                {[
+                  you.commute ? (widened ? `Few jobs near ${you.commute} yet, so here's all of New York` : `Near ${you.commute}`) : null,
+                  you.pay ? "matching your pay" : null,
+                  you.hidden.length ? `${you.hidden.length} hidden` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Add your pay and commute to tailor this list."}
+              </p>
+            </section>
+          ) : isLanding ? (
             <section className="welcome">
               <h1 className="welcome-title">AI is changing work. We help you transform.</h1>
               <p className="welcome-tagline">
@@ -107,7 +182,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
           <Suspense fallback={null}>
             <FilterBar />
           </Suspense>
-          {isLanding && <p className="results-count">{countLine}</p>}
+          {isLanding && !you && <p className="results-count">{countLine}</p>}
 
           {result.jobs.length === 0 ? (
             <div className="empty-state">
