@@ -46,6 +46,21 @@ def connect(database_url: str) -> psycopg.Connection:
     return psycopg.connect(database_url, prepare_threshold=None, autocommit=False)
 
 
+# Lets the website's anon key read jobs and occupations and add alert signups.
+# New Supabase projects need these explicitly; row-level security still applies.
+WEB_GRANTS = """
+grant usage on schema public to anon;
+grant select on jobs, occupations to anon;
+grant insert on alert_signups to anon;
+grant usage on sequence alert_signups_id_seq to anon;
+"""
+
+
+def apply_web_grants(conn: psycopg.Connection) -> None:
+    conn.execute(WEB_GRANTS)
+    conn.commit()
+
+
 def apply_schema(conn: psycopg.Connection, path: Path = SCHEMA_PATH) -> None:
     conn.execute(path.read_text())
     conn.commit()

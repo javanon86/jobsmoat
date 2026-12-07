@@ -147,3 +147,13 @@ end $$;
 drop policy if exists "anyone can sign up for alerts" on alert_signups;
 create policy "anyone can sign up for alerts" on alert_signups
     for insert to anon with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Data API access for the website (anon / publishable key).
+-- Since mid-2026, new Supabase projects don't expose tables automatically;
+-- these grants opt in. Row-level security above still limits what is visible.
+-- ---------------------------------------------------------------------------
+grant usage on schema public to anon;
+grant select on jobs, occupations to anon;
+grant insert on alert_signups to anon;
+grant usage on sequence alert_signups_id_seq to anon;

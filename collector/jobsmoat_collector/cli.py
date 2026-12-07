@@ -195,6 +195,12 @@ def cmd_load_index(args, settings: Settings) -> int:
     occupations = json.loads((INDEX_DIR / "occupations.json").read_text())["occupations"]
     with db.connect(settings.database_url) as conn:
         log.info("Loaded %d occupations", db.load_occupations(conn, occupations))
+        try:
+            db.apply_web_grants(conn)
+            log.info("Website read access to jobs and occupations is set")
+        except Exception as exc:  # tables missing or not the owner: say so, keep collecting
+            conn.rollback()
+            log.warning("Could not set website access (run db/schema.sql in Supabase): %s", exc)
     return 0
 
 
