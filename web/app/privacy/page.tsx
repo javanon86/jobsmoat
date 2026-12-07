@@ -42,19 +42,45 @@ export default function PrivacyPage() {
           don&apos;t store it.
         </li>
         <li>
-          <strong>What you search for.</strong> Job titles and places you type are used to show results. We don&apos;t
-          tie searches to you or keep them in our database.
+          <strong>Your welcome answers.</strong> After you create an account we ask, optionally, where you are in your
+          job search, what job you&apos;re leaving or last had, and where in New York you&apos;re looking. We store the
+          Moat Score of that job with your answers.
+        </li>
+        <li>
+          <strong>How you use JobsMoat.</strong> We record pages you visit, what you search for (job titles and
+          places), which jobs you open, save or apply to, the job titles you check, the website that sent you (only its
+          name, such as google.com) and whether you use a phone or a computer. We tie these to a random code stored in a
+          cookie, and to your account if you&apos;re signed in. We don&apos;t record your IP address with them.
         </li>
         <li>
           <strong>Basic technical data.</strong> Like most websites, our hosting provider keeps short-lived server logs
-          (such as IP address, browser type and pages requested) to run and secure the site. We may also use privacy-
-          friendly analytics that count visits without cookies.
+          (such as IP address, browser type and pages requested) to run and secure the site.
         </li>
       </ul>
       <p>
-        We use only the cookies needed to keep you signed in. We don&apos;t use advertising cookies or trackers. An account
-        is optional: you can search jobs and check your Moat Score without one.
+        We use two kinds of cookies, both our own: the cookies that keep you signed in, and the random code above, which
+        lets us count visits and see how people use the site (it also remembers which partner or link sent you, for up
+        to 90 days). We don&apos;t use advertising cookies or third-party trackers. An account is optional: you can
+        search jobs and check your Moat Score without one.
       </p>
+
+      <h2>Check-ins and research (only if you agree)</h2>
+      <p>
+        When you sign up we ask two separate questions. Both are off unless you turn them on, and you can change either
+        one anytime on your profile:
+      </p>
+      <ul>
+        <li>
+          <strong>Check-ins.</strong> If you agree, we email you a short check-in about 30, 90 and 180 days later asking
+          how your job search is going, for example whether you found a job and what kind.
+        </li>
+        <li>
+          <strong>Research.</strong> If you agree, we include your answers and check-ins, without your name, email or
+          other contact details, in reports about New York jobs for workforce boards and researchers. Reports only show
+          groups of 10 or more people.
+        </li>
+      </ul>
+      <p>We keep a record of each choice you make and the exact wording you saw.</p>
 
       <h2>How we use it</h2>
       <ul>
@@ -62,6 +88,10 @@ export default function PrivacyPage() {
         <li>To run your account: your profile, resume, saved jobs and application tracker.</li>
         <li>To send the job alerts you signed up for. Every email has an unsubscribe link.</li>
         <li>To keep the site working, secure and free of abuse, and to understand which features help people.</li>
+        <li>
+          To produce counts about the New York job market (such as which jobs people search for most), and, only if you
+          agreed, the research reports described above.
+        </li>
       </ul>
 
       <h2>Who we share it with</h2>
@@ -85,7 +115,8 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <p>
         We keep your account information until you delete your account. Deleting it removes your profile, resume, saved
-        jobs and applications right away. We keep alert sign-ups until you unsubscribe or ask us to delete them. Server
+        jobs, applications, welcome answers and consent records right away; the usage records described above stay only
+        as anonymous counts, no longer tied to you. We keep alert sign-ups until you unsubscribe or ask us to delete them. Server
         logs are kept only briefly by our hosting provider.
       </p>
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getViewer, loginHref, safeNext } from "@/lib/auth";
+import { recordEvent } from "@/lib/track";
 import { supabaseForUser } from "@/lib/supabase/server";
 
 async function requireViewer(next: string, reason?: "save") {
@@ -24,6 +25,7 @@ export async function toggleSavedJob(form: FormData): Promise<void> {
   } else {
     const { error } = await db.from("saved_jobs").upsert({ user_id: viewer.id, job_id: jobId }, { ignoreDuplicates: true });
     if (error) console.error("save job failed", error.message);
+    else await recordEvent({ type: "save_job", job_id: jobId, path: back });
   }
   revalidatePath("/", "layout");
 }
@@ -183,4 +185,33 @@ export async function savePreferences(_prev: FormState, form: FormData): Promise
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Saved. Your job list is updated." };
+}
+
+// ----------------------------------------------------------------------------- consent choices
+
+export async function saveConsents(_prev: FormState, form: FormData): Promise<FormState> {
+  const { viewer, db } = await requireViewer("/profile");
+  const { CONSENT_CHECKINS, CONSENT_RESEARCH } = await import("@/lib/consent");
+  const { data: before } = await db.from("profiles").select("consent_checkins,consent_research").eq("id", viewer.id).maybeSingle();
+  const checkins = form.get("consent_checkins") === "on";
+  const research = form.get("consent_research") === "on";
+  const now = new Date().toISOString();
+  const { error } = await db.from("profiles").upsert({
+    id: viewer.id,
+    consent_checkins: checkins,
+    consent_checkins_at: checkins ? now : null,
+    consent_research: research,
+    consent_research_at: research ? now : null,
+    updated_at: now,
+  });
+  if (error) {
+    console.error("consent save failed", error.message);
+    return { ok: false, message: "Couldn't save. Please try again." };
+  }
+  const changes = [];
+  if (Boolean(before?.consent_checkins) !== checkins) changes.push({ user_id: viewer.id, consent: "checkins", granted: checkins, wording: CONSENT_CHECKINS });
+  if (Boolean(before?.consent_research) !== research) changes.push({ user_id: viewer.id, consent: "research", granted: research, wording: CONSENT_RESEARCH });
+  if (changes.length) await db.from("consent_log").insert(changes);
+  revalidatePath("/profile");
+  return { ok: true, message: "Saved." };
 }

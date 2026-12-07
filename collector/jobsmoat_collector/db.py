@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
 ACCOUNTS_PATH = SCHEMA_PATH.parent / "accounts.sql"
 EMPLOYERS_PATH = SCHEMA_PATH.parent / "employers.sql"
+OUTCOMES_PATH = SCHEMA_PATH.parent / "outcomes.sql"
 
 COLUMNS = (
     "dedupe_key", "source", "source_job_id", "source_priority", "title", "company", "location_text",
@@ -63,10 +64,12 @@ def apply_web_grants(conn: psycopg.Connection) -> None:
     conn.commit()
 
 
-def apply_accounts(conn: psycopg.Connection, path: Path = ACCOUNTS_PATH, employers: Path = EMPLOYERS_PATH) -> None:
-    """Accounts and employer tables, resume storage and policies (Supabase only)."""
+def apply_accounts(conn: psycopg.Connection, path: Path = ACCOUNTS_PATH, employers: Path = EMPLOYERS_PATH,
+                   outcomes: Path = OUTCOMES_PATH) -> None:
+    """Accounts, employer and outcome tables, resume storage and policies (Supabase only)."""
     conn.execute(path.read_text())
     conn.execute(employers.read_text())
+    conn.execute(outcomes.read_text())
     conn.commit()
 
 

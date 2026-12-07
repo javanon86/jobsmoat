@@ -7,6 +7,7 @@ import JobCard from "@/components/JobCard";
 import JobDetail from "@/components/JobDetail";
 import SearchForm from "@/components/SearchForm";
 import ForYouPrefs from "@/components/ForYouPrefs";
+import Track from "@/components/Track";
 import { getJob, minMoat, searchJobs, type SearchOptions, type SearchParams } from "@/lib/jobs";
 import { regionFor } from "@/lib/regions";
 import { supabaseForUser } from "@/lib/supabase/server";
@@ -112,6 +113,8 @@ export default async function SearchPage({ searchParams }: PageProps) {
         <p className="sample-notice">Preview mode: showing sample jobs. Connect the Supabase database to show live listings.</p>
       )}
 
+      {!isLanding && <Track type="search" query={params.q ?? null} place={params.l ?? params.region ?? null} result_count={result.total} />}
+      {explicit && selected && <Track type="job_view" job_id={selected.id} moat_score={selected.moat_score} />}
       <div className={`results${explicit && selected ? " has-selection" : ""}`}>
         <div className="results-list">
           {isLanding && you ? (

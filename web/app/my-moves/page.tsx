@@ -12,6 +12,7 @@ import { BAND_LABEL, withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
 import { familyLabel, moveThreshold, movesFor } from "@/lib/moat";
 import { careerMoves, scoreYourJob, whyItFits } from "@/lib/occupations";
+import Track from "@/components/Track";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -101,6 +102,7 @@ export default async function MyMovesPage({ searchParams }: Props) {
 
   return (
     <div className="moves">
+      <Track type="check_job" query={you.title} place={l || null} moat_score={you.score} />
       <div className="hero-shape" aria-hidden="true" />
       <div className="moves-edit">
         <CheckJobForm job={you.title} location={l} compact buttonLabel="Update" />

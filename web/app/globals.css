@@ -897,3 +897,10 @@ button.quick-chip { font-family: inherit; cursor: pointer; }
 @media (max-width: 900px) {
   .for-you .list-title, .for-you .results-count { text-align: left; }
 }
+
+/* =================================================================== welcome step and consent */
+.welcome-page { padding-bottom: 24px; }
+.welcome-card { max-width: 600px; text-align: left; }
+.consent-box { gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fafbfb; }
+.choice.consent { align-items: flex-start; line-height: 1.45; font-size: 15px; }
+.choice.consent input { margin-top: 2px; flex: none; }

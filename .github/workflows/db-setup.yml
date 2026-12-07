@@ -1,6 +1,6 @@
 name: Database setup
 
-# Applies db/schema.sql, db/accounts.sql and db/employers.sql to Supabase. Safe to re-run.
+# Applies db/schema.sql, accounts.sql, employers.sql and outcomes.sql to Supabase. Safe to re-run.
 on:
   workflow_dispatch:
   push:

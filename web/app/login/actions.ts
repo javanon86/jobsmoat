@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { safeNext, siteOrigin } from "@/lib/auth";
+import { afterSignIn, safeNext, siteOrigin } from "@/lib/auth";
 import { supabaseForUser } from "@/lib/supabase/server";
 
 export type EmailLinkState = { ok: boolean; message: string; email?: string } | null;
@@ -87,7 +87,7 @@ export async function signUpWithPassword(_prev: AuthState, form: FormData): Prom
   if (data.user && data.user.identities?.length === 0) {
     return { ok: false, message: "An account with this email already exists. Log in instead." };
   }
-  if (data.session) redirect(next); // email confirmation is turned off: signed in right away
+  if (data.session) redirect(await afterSignIn(next)); // email confirmation is turned off: signed in right away
   return { ok: true, message: `Almost done! We sent a confirmation link to ${email}. Tap it to finish creating your account.` };
 }
 
@@ -104,7 +104,7 @@ export async function logInWithPassword(_prev: AuthState, form: FormData): Promi
     if (error.status === 429) return { ok: false, message: "Too many tries. Please wait a minute and try again." };
     return { ok: false, message: "That email and password don't match. Try again or reset your password." };
   }
-  redirect(next);
+  redirect(await afterSignIn(next));
 }
 
 export async function sendPasswordReset(_prev: AuthState, form: FormData): Promise<AuthState> {

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import MoatBadge from "@/components/MoatBadge";
 import { deleteAccount, deleteResume, hideJob, toggleSavedJob, updateApplication } from "@/app/account/actions";
 import ForYouPrefs from "@/components/ForYouPrefs";
+import ConsentForm from "@/components/ConsentForm";
 import { signOut } from "@/app/login/actions";
 import { getViewer, loginHref } from "@/lib/auth";
 import { locationLine } from "@/lib/format";
@@ -58,7 +59,7 @@ export default async function ProfilePage({ searchParams }: Props) {
     db.from("profiles").select("full_name,current_job,location,resume_name,resume_uploaded_at").eq("id", viewer.id).maybeSingle(),
     db.from("saved_jobs").select(`created_at, job:jobs(${JOB_FIELDS})`).order("created_at", { ascending: false }).limit(100),
     db.from("applications").select(`job_id,status,updated_at, job:jobs(${JOB_FIELDS})`).order("updated_at", { ascending: false }).limit(200),
-    db.from("profiles").select("desired_pay,desired_pay_period,commute_from").eq("id", viewer.id).maybeSingle(),
+    db.from("profiles").select("desired_pay,desired_pay_period,commute_from,consent_checkins,consent_research").eq("id", viewer.id).maybeSingle(),
     db.from("job_applications").select("id,job_id,status").eq("applicant_id", viewer.id).limit(500),
     db.from("hidden_jobs").select(`created_at, job:jobs(${JOB_FIELDS})`).eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(50),
   ]);
@@ -224,6 +225,12 @@ export default async function ProfilePage({ searchParams }: Props) {
           </ul>
         </section>
       )}
+
+      <section className="profile-card" id="choices">
+        <h2>Check-ins and your data</h2>
+        <p className="muted">Both are optional, and you can change them anytime.</p>
+        <ConsentForm checkins={Boolean(prefs?.consent_checkins)} research={Boolean(prefs?.consent_research)} />
+      </section>
 
       <section className="profile-card profile-danger" id="delete">
         <h2>Delete account</h2>

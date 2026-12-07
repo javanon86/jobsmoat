@@ -307,6 +307,18 @@ def cmd_load_index(args, settings: Settings) -> int:
 STATS_QUERIES = {
     "Database size (Supabase free plan holds 500 MB)": """select pg_size_pretty(pg_database_size(current_database())),
                        (select count(*) from jobs) as all_jobs, (select count(*) from jobs where is_active) as live_jobs""",
+    "Usage, last 7 days (events / visitors)": """select type, count(*), count(distinct session_id) from events
+                       where created_at > now() - interval '7 days' group by 1 order by 2 desc""",
+    "Top searches, last 30 days": """select lower(query), count(*) from events where type = 'search' and query is not null
+                       and created_at > now() - interval '30 days' group by 1 order by 2 desc limit 25""",
+    "Top Check your job titles, last 30 days": """select lower(query), count(*), round(avg(moat_score)) from events
+                       where type = 'check_job' and created_at > now() - interval '30 days' group by 1 order by 2 desc limit 25""",
+    "Where visitors came from, last 30 days": """select coalesce(utm_source, referrer, 'direct'), count(distinct session_id) from events
+                       where type = 'page_view' and created_at > now() - interval '30 days' group by 1 order by 2 desc limit 15""",
+    "Sign-ups (all / answered / check-ins yes / research yes / gave a job)": """select count(*), count(job_situation),
+                       count(*) filter (where consent_checkins), count(*) filter (where consent_research),
+                       count(leaving_soc_code) from profiles""",
+    "Sign-ups by who referred them": """select coalesce(referred_by, 'none'), count(*) from profiles group by 1 order by 2 desc""",
     "Employer boards (found / checked / with New York jobs / on)": """select ats, count(*), count(checked_at),
                        count(*) filter (where ny_jobs > 0), count(*) filter (where enabled), coalesce(sum(ny_jobs), 0)
                        from employer_boards group by 1 order by 1""",
@@ -359,7 +371,8 @@ def cmd_setup_accounts(args, settings: Settings) -> int:
         tables = conn.execute(
             """select string_agg(table_name, ', ' order by table_name) from information_schema.tables
                where table_schema = 'public' and table_name in ('profiles', 'saved_jobs', 'applications', 'companies',
-                                                            'job_applications', 'application_messages', 'hidden_jobs')"""
+                                                            'job_applications', 'application_messages', 'hidden_jobs',
+                                                            'consent_log', 'events')"""
         ).fetchone()[0]
         bucket = conn.execute("select count(*) from storage.buckets where id in ('resumes', 'applications')").fetchone()[0] == 2
     log.info("Account tables ready: %s; resume storage: %s", tables, "ready" if bucket else "MISSING")

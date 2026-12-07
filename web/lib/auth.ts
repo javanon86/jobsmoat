@@ -51,3 +51,19 @@ export async function getMyProfile(
   const { data } = await db!.from("profiles").select("full_name,current_job,location").eq("id", viewer.id).maybeSingle();
   return data ?? null;
 }
+
+/** Where to send someone right after they sign in: the welcome questions the first time,
+ *  otherwise where they were going. */
+export async function afterSignIn(next: string): Promise<string> {
+  try {
+    const db = await supabaseForUser();
+    const { data: claims } = (await db?.auth.getClaims()) ?? { data: null };
+    const id = claims?.claims?.sub;
+    if (!db || !id || next.startsWith("/welcome") || next.startsWith("/login/reset") || next.startsWith("/employers")) return next;
+    const { data, error } = await db.from("profiles").select("onboarded_at").eq("id", id).maybeSingle();
+    if (error) return next; // welcome step not set up yet
+    return data?.onboarded_at ? next : `/welcome?next=${encodeURIComponent(next)}`;
+  } catch {
+    return next;
+  }
+}

@@ -1,6 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { safeNext } from "@/lib/auth";
+import { afterSignIn, safeNext } from "@/lib/auth";
 import { supabaseForUser } from "@/lib/supabase/server";
 
 // Where Google sign-in and email links come back to.
@@ -33,5 +33,5 @@ export async function GET(request: NextRequest) {
   } else {
     return fail(params.get("error_description") ? "denied" : "link");
   }
-  return NextResponse.redirect(new URL(next, request.url));
+  return NextResponse.redirect(new URL(await afterSignIn(next), request.url));
 }

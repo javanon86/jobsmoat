@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getViewer, loginHref } from "@/lib/auth";
 import { supabaseForUser } from "@/lib/supabase/server";
+import { recordEvent } from "@/lib/track";
 
 export type ApplyState = { ok: boolean; message: string } | null;
 
@@ -69,6 +70,7 @@ export async function applyToJob(_prev: ApplyState, form: FormData): Promise<App
     if (upErr) console.error("application resume upload failed", upErr.message);
   }
 
+  await recordEvent({ type: "apply_submit", job_id: jobId, path: `/jobs/${jobId}/apply` });
   // Keep the person's own tracker in step
   await db.from("applications").upsert(
     { user_id: viewer.id, job_id: jobId, status: "applied", updated_at: new Date().toISOString() },

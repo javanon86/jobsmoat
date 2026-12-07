@@ -91,6 +91,12 @@ Visitors can browse and check their job without an account. **Apply** and **Save
 3. Authentication → Emails → templates "Magic link" and "Confirm signup": make the button link `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` so links work even when opened in a different browser or app.
 4. Before launch, set up custom SMTP (Authentication → Emails → SMTP) so sign-in emails aren't limited to a few per hour.
 
+## Outcome data and usage (`db/outcomes.sql`)
+
+- **Welcome step (`/welcome`):** after someone's first sign-in they're asked, optionally, where they are in their search, what job they're leaving or last had (stored with its Moat Score and occupation code), and where they're looking. Employers skip it.
+- **Consent:** two separate opt-in boxes, off by default: check-in emails at 30, 90 and 180 days, and use of their answers in anonymous reports (groups of 10 or more). Every choice is logged in `consent_log` with the exact wording shown (`lib/consent.ts`). People change them on their profile.
+- **Usage events:** `events` records page views, searches, job views, saves, apply clicks, applications, Check your job titles and sign-ups, tied to a random first-party cookie (`jm_sid`) and the account if signed in. No IP address, no third-party trackers. `?ref=<code>` or `utm_source` on any link is remembered for 90 days and saved with the sign-up, so invite links show which channel works (e.g. `https://jobsmoat.com/?ref=friends`). The website can add events but never read them; the **Job stats** workflow reports them.
+
 ## Employers (`/employers`)
 
 Employers post New York jobs directly on JobsMoat, free. Layout follows the big job sites, in JobsMoat's design.

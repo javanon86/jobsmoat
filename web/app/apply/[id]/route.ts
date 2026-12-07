@@ -1,3 +1,4 @@
+import { recordEvent } from "@/lib/track";
 import { NextResponse, type NextRequest } from "next/server";
 import { getViewer, loginHref } from "@/lib/auth";
 import { getJob } from "@/lib/jobs";
@@ -14,6 +15,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const viewer = await getViewer();
   if (!viewer) return NextResponse.redirect(new URL(loginHref(`/apply/${id}`, "apply"), request.url));
+  // counted once, as the person leaves for the employer's application
+  await recordEvent({ type: "apply_click", job_id: id, moat_score: job.moat_score, path: `/apply/${id}` });
 
   const db = await supabaseForUser();
   const { error } = await db!
