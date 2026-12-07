@@ -208,23 +208,26 @@ def rescore_jobs(conn: psycopg.Connection, score) -> tuple[int, int]:
            from jobs where is_active"""
     ).fetchall()
     rescored = located = 0
+    updates = []
+    for job_id, source, source_job_id, title, url, workplace, snippet, state in rows:
+        job = score(Job(source=source, source_job_id=source_job_id, title=title, url=url, workplace_type=workplace))
+        city = new_state = None
+        if state is None:
+            city, new_state = find_city_state(title, snippet)
+            located += new_state is not None
+        updates.append((job.moat_score, job.moat_band, job.moat_family, job.moat_confidence, job.moat_reasons,
+                        job.moat_model_version, job.soc_code, job.occupation_title,
+                        city, new_state, new_state, city, new_state, job_id))
+        rescored += 1
     with conn.cursor() as cur:
-        for job_id, source, source_job_id, title, url, workplace, snippet, state in rows:
-            job = score(Job(source=source, source_job_id=source_job_id, title=title, url=url, workplace_type=workplace))
-            city = new_state = None
-            if state is None:
-                city, new_state = find_city_state(title, snippet)
-                located += new_state is not None
-            cur.execute(
-                """update jobs set moat_score = %s, moat_band = %s, moat_family = %s, moat_confidence = %s,
-                       moat_reasons = %s, moat_model_version = %s, soc_code = %s, occupation_title = %s,
-                       city = coalesce(%s, city), state = coalesce(%s, state),
-                       location_text = case when %s::text is not null then %s || ', ' || %s else location_text end
-                   where id = %s""",
-                (job.moat_score, job.moat_band, job.moat_family, job.moat_confidence, job.moat_reasons,
-                 job.moat_model_version, job.soc_code, job.occupation_title,
-                 city, new_state, new_state, city, new_state, job_id),
-            )
-            rescored += 1
+        # one batched round trip instead of one per job
+        cur.executemany(
+            """update jobs set moat_score = %s, moat_band = %s, moat_family = %s, moat_confidence = %s,
+                   moat_reasons = %s, moat_model_version = %s, soc_code = %s, occupation_title = %s,
+                   city = coalesce(%s, city), state = coalesce(%s, state),
+                   location_text = case when %s::text is not null then %s || ', ' || %s else location_text end
+               where id = %s""",
+            updates,
+        )
     conn.commit()
     return rescored, located
