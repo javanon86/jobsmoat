@@ -355,6 +355,21 @@ def test_adzuna_keeps_jobs_when_a_later_request_fails(monkeypatch):
     assert len(jobs) == 1 and len(calls) == 2
 
 
+def test_new_york_regions_and_state_filter():
+    from jobsmoat_collector import ny
+    from jobsmoat_collector.cli import process
+
+    assert ny.locate("Brooklyn") == ("Kings", "New York City")
+    assert ny.locate(None, "Erie County") == ("Erie", "Western New York")
+    assert ny.locate("Nowhere", None, "Long Island, NY") == (None, "Long Island")
+    assert sum(len(c) for c in ny.REGIONS.values()) == 62
+    jobs = process([
+        Job(source="adzuna", source_job_id="1", url="https://x/1", title="Electrician", location_text="Hauppauge, NY"),
+        Job(source="adzuna", source_job_id="2", url="https://x/2", title="Electrician", location_text="Austin, TX"),
+    ], ("NY",))
+    assert [(j.city, j.county, j.region) for j in jobs] == [("Hauppauge", "Suffolk", "Long Island")]
+
+
 def test_long_posting_titles_match_their_occupation():
     from jobsmoat_collector.index import get_index
 

@@ -39,6 +39,10 @@ The training finder lists local programs and apprenticeships for any job. It app
 
 **About alert emails.** Indeed, LinkedIn and similar sites forbid automated collection and reuse of their listings in their terms. To keep exposure low, the email reader stores only the title, company, location, any salary line and a clean link back to the original posting. It never stores descriptions, and every job sends people to the source site to apply. You can turn it off anytime by setting the repository variable `EMAIL_ALERTS_ENABLED` to `false`. Talk to a lawyer before relying on this source at scale.
 
+## New York focus
+
+JobsMoat covers New York State first. The collector keeps only New York jobs (`TARGET_STATES`, default `NY`; set it to empty for the whole U.S.), asks Adzuna and USAJOBS for New York results, and closes jobs outside the target states on each run. Every New York job gets its county and one of the state's 10 economic development regions (`collector/jobsmoat_collector/ny.py`; city-to-county data from kelvins/US-Cities-Database, MIT). The site has a region filter and understands region names in location searches ("Long Island", "Western New York").
+
 ## The JobsMoat Index and Moat Score (v2)
 
 Every job gets a **Moat Score** from 5 to 95: **75+** strong moat, **55–74** moderate, **under 55** high AI impact. The site lists every job, highest score first. The full method is on the site's "How the Moat Score works" page.

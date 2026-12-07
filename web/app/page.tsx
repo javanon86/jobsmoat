@@ -73,7 +73,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
             <section className="welcome">
               <h1 className="welcome-title">AI is changing work. We help you transform.</h1>
               <p className="welcome-tagline">
-                Find jobs where AI makes you more valuable, not replaceable. Every job comes with a Moat Score.
+                Find New York jobs where AI makes you more valuable, not replaceable. Every job comes with a Moat Score.
               </p>
               <div className="quick-chips">
                 <Link className="quick-chip" href={withParams({}, { moat: "75" })}>

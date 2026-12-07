@@ -19,7 +19,7 @@ export default function CheckJobForm({ job = "", location = "", compact = false,
       </label>
       <label className="check-field">
         <span className="check-label">Near</span>
-        <input name="l" defaultValue={location} placeholder="City, state" autoComplete="address-level2" maxLength={120} />
+        <input name="l" defaultValue={location} placeholder="City or region in New York" autoComplete="address-level2" maxLength={120} />
       </label>
       <button type="submit" className="button button-primary check-button">
         {buttonLabel} <span aria-hidden="true">→</span>

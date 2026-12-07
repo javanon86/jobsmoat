@@ -57,6 +57,9 @@ class Settings:
     usajobs_api_key: Optional[str] = field(default_factory=lambda: _env("USAJOBS_API_KEY"))
     usajobs_email: Optional[str] = field(default_factory=lambda: _env("USAJOBS_USER_AGENT_EMAIL"))
 
+    # Two-letter states to collect, comma separated; empty = all of the US. JobsMoat starts with New York.
+    target_states: tuple[str, ...] = field(default_factory=lambda: tuple(
+        s.strip().upper() for s in (_env("TARGET_STATES", "NY") or "").split(",") if s.strip()))
     adzuna_app_id: Optional[str] = field(default_factory=lambda: _env("ADZUNA_APP_ID"))
     adzuna_app_key: Optional[str] = field(default_factory=lambda: _env("ADZUNA_APP_KEY"))
     # sized for Adzuna "API Access" (5,000 a month, 2,000 a week, 500 a day):

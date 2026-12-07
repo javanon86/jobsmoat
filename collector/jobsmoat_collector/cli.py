@@ -18,12 +18,13 @@ import logging
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Optional
 
-from . import db
+from . import db, ny
 from .config import Settings, load_boards_csv, load_search_terms
 from .models import Job
 from .index import score_job
-from .normalize import finalize
+from .normalize import US_STATES, finalize
 from .sources.adzuna import AdzunaSource
 from .sources.ats_boards import ATSBoardsSource
 from .sources.email_alerts import EmailAlertsSource
@@ -47,7 +48,8 @@ def build_sources(settings: Settings, wanted: set[str], conn=None):
     sources = []
     if "usajobs" in wanted:
         if settings.usajobs_api_key and settings.usajobs_email:
-            sources.append(USAJobsSource(settings.usajobs_api_key, settings.usajobs_email, terms))
+            sources.append(USAJobsSource(settings.usajobs_api_key, settings.usajobs_email, terms,
+                                         location_name=_state_name(settings)))
         else:
             log.info("Skipping USAJOBS: set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL")
     if "adzuna" in wanted:
@@ -59,7 +61,7 @@ def build_sources(settings: Settings, wanted: set[str], conn=None):
             start = slot % max(len(all_terms), 1)
             adz_terms = (all_terms + all_terms)[start:start + n]
             sources.append(AdzunaSource(settings.adzuna_app_id, settings.adzuna_app_key, adz_terms,
-                                        max_pages=1, max_calls=n))
+                                        max_pages=1, max_calls=n, state_name=_state_name(settings)))
         else:
             log.info("Skipping Adzuna: set ADZUNA_APP_ID and ADZUNA_APP_KEY")
     if "ats" in wanted:
@@ -79,11 +81,24 @@ def build_sources(settings: Settings, wanted: set[str], conn=None):
     return sources
 
 
-def process(jobs) -> list[Job]:
-    """Normalize + score, and drop duplicates inside one batch."""
+def _state_name(settings: Settings) -> Optional[str]:
+    """Full state name for APIs that filter by place, when collecting exactly one state."""
+    if len(settings.target_states) != 1:
+        return None
+    code = settings.target_states[0]
+    return next((name.title() for name, c in US_STATES.items() if c == code), None)
+
+
+def process(jobs, states: tuple[str, ...] = ()) -> list[Job]:
+    """Normalize + score, keep only the target states, and drop duplicates inside one batch."""
     out: dict[str, Job] = {}
     for job in jobs:
-        job = score_job(finalize(job))
+        job = finalize(job)
+        if states and job.state not in states:
+            continue
+        if job.state == "NY":
+            job.county, job.region = ny.locate(job.city, job.county, job.location_text)
+        job = score_job(job)
         existing = out.get(job.dedupe_key)
         if existing is None or job.source_priority > existing.source_priority:
             out[job.dedupe_key] = job
@@ -110,7 +125,7 @@ def cmd_run(args, settings: Settings) -> int:
         run_id = db.start_run(conn, source.name) if conn else None
         fetched = upserted = deactivated = 0
         try:
-            jobs = process(source.fetch())
+            jobs = process(source.fetch(), settings.target_states)
             fetched = len(jobs)
             if conn:
                 upserted = db.upsert_jobs(conn, jobs)
@@ -128,6 +143,9 @@ def cmd_run(args, settings: Settings) -> int:
                 db.finish_run(conn, run_id, fetched, upserted, deactivated, error=str(exc)[:2000])
 
     if conn:
+        if settings.target_states:
+            outside = db.deactivate_outside_states(conn, settings.target_states)
+            log.info("Closed %d jobs outside %s", outside, ", ".join(settings.target_states))
         expired = db.deactivate_expired(conn, settings.job_ttl_days)
         log.info("Expired %d jobs not seen in %d days", expired, settings.job_ttl_days)
         conn.close()

@@ -12,5 +12,6 @@ export async function visitorLocation(): Promise<string> {
   } catch {
     /* keep raw */
   }
-  return city && /^[A-Z]{2}$/.test(region) ? `${city}, ${region}` : "";
+  // JobsMoat covers New York State: only pre-fill places there
+  return city && region === "NY" ? `${city}, ${region}` : "";
 }

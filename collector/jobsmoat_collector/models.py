@@ -36,6 +36,8 @@ class Job:
     city: Optional[str] = None
     state: Optional[str] = None
     country: Optional[str] = "US"
+    county: Optional[str] = None  # New York jobs: county and economic region (ny.py)
+    region: Optional[str] = None
     workplace_type: Optional[str] = None  # onsite | remote | hybrid
     employment_type: Optional[str] = None  # full_time | part_time | contract | temporary | internship
     salary_min: Optional[float] = None

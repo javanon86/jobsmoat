@@ -554,3 +554,8 @@ a.program:hover { border-color: var(--teal); }
   .auth-card { margin-top: 16px; padding: 22px 18px 24px; border-radius: 16px; }
   .auth-pill { font-size: 14px; padding: 8px 14px; }
 }
+
+.ny-resources { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; box-shadow: var(--shadow); }
+.ny-resources h2 { margin: 0 0 12px; font-size: 20px; }
+.ny-resources ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 22px; }
+.ny-resources p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; }

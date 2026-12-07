@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
+import { NY_REGIONS } from "@/lib/regions";
 
 type Option = { value: string; label: string };
 
@@ -14,6 +15,11 @@ const FILTERS: { name: string; label: string; options: Option[]; defaultValue?: 
       { value: "55", label: "Moderate or better (55+)" },
       { value: "75", label: "Strong moat only (75+)" },
     ],
+  },
+  {
+    name: "region",
+    label: "New York region",
+    options: [{ value: "", label: "All of New York" }, ...NY_REGIONS.map((r) => ({ value: r, label: r }))],
   },
   {
     name: "workplace",

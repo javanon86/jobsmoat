@@ -31,6 +31,7 @@ def parse_result(r: dict) -> Optional[Job]:
     if len(area) >= 2:
         state = US_STATES.get(str(area[1]).lower())
     city = area[-1] if len(area) >= 3 else None
+    county = area[2] if len(area) >= 3 else None
     snippet = html_to_snippet(r.get("description"))
     location_text = location.get("display_name")
     if state is None:
@@ -46,6 +47,7 @@ def parse_result(r: dict) -> Optional[Job]:
         url=url,
         company=(r.get("company") or {}).get("display_name"),
         location_text=location_text,
+        county=county,
         city=clean_text(city),
         state=state,
         country="US",
@@ -64,7 +66,9 @@ class AdzunaSource(Source):
 
     def __init__(self, app_id: str, app_key: str, keywords: list[str], country: str = "us",
                  results_per_page: int = 50, max_pages: int = 3, max_days_old: int = 14,
-                 max_calls: Optional[int] = None):
+                 max_calls: Optional[int] = None, state_name: Optional[str] = None):
+        # state_name (e.g. "New York") limits results to that state
+        self.location = {"location0": "US", "location1": state_name} if state_name else {}
         # max_calls keeps the free tier (about 1,000 calls a month) from running out
         self.max_calls = max_calls
         self.app_id = app_id
@@ -93,6 +97,7 @@ class AdzunaSource(Source):
                         "max_days_old": self.max_days_old,
                         "sort_by": "date",
                         "content-type": "application/json",
+                        **self.location,
                     }, pause=1.5)  # plan allows 50 calls a minute
                 except requests.RequestException as exc:
                     # keep what we already have; Adzuna may be busy or over the plan's rate limit

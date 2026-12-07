@@ -3,6 +3,7 @@ import Link from "next/link";
 import MoatBadge from "@/components/MoatBadge";
 import TrainingList from "@/components/TrainingList";
 import WioaCallout from "@/components/WioaCallout";
+import NyResources from "@/components/NyResources";
 import { BAND_LABEL, withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
 import { scoreYourJob } from "@/lib/occupations";
@@ -45,7 +46,7 @@ export default async function TrainingPage({ searchParams }: Props) {
         <span className="search-divider" aria-hidden="true" />
         <label className="search-field">
           <span className="sr-only">Where</span>
-          <input name="l" defaultValue={l} placeholder="City, state or ZIP" autoComplete="off" />
+          <input name="l" defaultValue={l} placeholder="City or ZIP in New York" autoComplete="off" />
         </label>
         <button type="submit" className="search-button">Find training</button>
       </form>
@@ -75,6 +76,7 @@ export default async function TrainingPage({ searchParams }: Props) {
       )}
 
       <WioaCallout />
+      <NyResources />
     </div>
   );
 }

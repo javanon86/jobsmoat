@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseKey, supabaseUrl } from "./env";
+import { isRegion, regionFor } from "./regions";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import sampleJobs from "@/data/sample-jobs.json";
 
@@ -13,6 +14,8 @@ export type Job = {
   city: string | null;
   state: string | null;
   country: string | null;
+  county?: string | null;
+  region?: string | null;
   workplace_type: "onsite" | "remote" | "hybrid" | null;
   employment_type: string | null;
   salary_min: number | null;
@@ -39,6 +42,7 @@ export type SearchParams = {
   posted?: string;
   type?: string;
   moat?: string;
+  region?: string;
   sort?: string;
   page?: string;
 };
@@ -49,7 +53,7 @@ export const PAGE_SIZE = 20;
 export const DEFAULT_MIN_MOAT = 0; // show every job; highest Moat Score first
 
 const COLUMNS =
-  "id,source,source_job_id,title,company,location_text,city,state,country,workplace_type,employment_type," +
+  "id,source,source_job_id,title,company,location_text,city,state,country,county,region,workplace_type,employment_type," +
   "salary_min,salary_max,salary_period,salary_currency,url,description_snippet,posted_at,moat_score,moat_band," +
   "moat_family,moat_confidence,moat_reasons,moat_model_version,soc_code,occupation_title";
 
@@ -68,9 +72,12 @@ export function minMoat(params: SearchParams): number {
   return Number.isFinite(n) && params.moat !== undefined && params.moat !== "" ? n : DEFAULT_MIN_MOAT;
 }
 
-export function parseWhere(l?: string): { city?: string; state?: string; text?: string } {
+export function parseWhere(l?: string): { city?: string; state?: string; text?: string; region?: string } {
   const value = (l || "").trim();
   if (!value) return {};
+  if (/^(new york state|ny state|new york, ny state)$/i.test(value)) return { state: "NY" };
+  const region = regionFor(value);
+  if (region) return { region, state: "NY" };
   if (/^[a-z]{2}$/i.test(value)) return { state: value.toUpperCase() };
   const m = value.match(/^(.+?),\s*([a-z]{2})$/i);
   if (m) return { city: m[1].trim(), state: m[2].toUpperCase() };
@@ -95,6 +102,8 @@ async function searchSupabase(db: SupabaseClient, params: SearchParams): Promise
   if (where.state) query = query.eq("state", where.state);
   if (where.city) query = query.ilike("city", `%${where.city}%`);
   if (where.text) query = query.ilike("location_text", `%${where.text}%`);
+  if (where.region) query = query.eq("region", where.region);
+  if (isRegion(params.region)) query = query.eq("region", params.region);
 
   if (params.workplace) query = query.eq("workplace_type", params.workplace);
   if (params.type) query = query.eq("employment_type", params.type);
@@ -186,6 +195,7 @@ async function supabaseMoves(db: SupabaseClient, families: string[], l: string |
     if (where.state) q = q.eq("state", where.state);
     if (where.city) q = q.ilike("city", `%${where.city}%`);
     if (where.text) q = q.ilike("location_text", `%${where.text}%`);
+    if (where.region) q = q.eq("region", where.region);
     return q;
   };
   const order = { ascending: false, nullsFirst: false } as const;

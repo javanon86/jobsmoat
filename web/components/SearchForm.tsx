@@ -20,7 +20,7 @@ export default function SearchForm({ params }: { params: SearchParams }) {
           <path d="M10 18s6-5.3 6-10A6 6 0 0 0 4 8c0 4.7 6 10 6 10z" fill="none" stroke="currentColor" strokeWidth="1.8" />
           <circle cx="10" cy="8" r="2" fill="currentColor" />
         </svg>
-        <input name="l" defaultValue={params.l || ""} placeholder="City, state (e.g. Columbus, OH)" autoComplete="off" />
+        <input name="l" defaultValue={params.l || ""} placeholder="City or region (e.g. Buffalo, Long Island)" autoComplete="off" />
       </label>
       {KEEP.map((k) => (params[k] ? <input key={k} type="hidden" name={k} value={params[k]} /> : null))}
       <button type="submit" className="search-button">

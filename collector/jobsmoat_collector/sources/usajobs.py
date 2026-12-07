@@ -68,7 +68,9 @@ class USAJobsSource(Source):
     name = "usajobs"
 
     def __init__(self, api_key: str, user_agent_email: str, keywords: list[str],
-                 results_per_page: int = 250, max_pages: int = 4, days_posted: int = 14):
+                 results_per_page: int = 250, max_pages: int = 4, days_posted: int = 14,
+                 location_name: Optional[str] = None):
+        self.location = {"LocationName": location_name} if location_name else {}
         self.keywords = keywords
         self.results_per_page = results_per_page
         self.max_pages = max_pages
@@ -87,6 +89,7 @@ class USAJobsSource(Source):
                     "ResultsPerPage": self.results_per_page,
                     "Page": page,
                     "DatePosted": self.days_posted,
+                    **self.location,
                 })
                 items = ((data or {}).get("SearchResult") or {}).get("SearchResultItems") or []
                 for item in items:

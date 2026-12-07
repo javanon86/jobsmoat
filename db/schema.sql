@@ -106,6 +106,11 @@ do $$ begin
 end $$;
 alter table occupations add column if not exists confidence    text;
 
+-- New York focus: county and economic development region (collector/jobsmoat_collector/ny.py)
+alter table jobs add column if not exists county text;
+alter table jobs add column if not exists region text;
+create index if not exists jobs_region_idx on jobs (region) where is_active;
+
 -- JobsMoat Index v1: each job is tagged with its O*NET occupation
 alter table jobs add column if not exists soc_code         text;
 alter table jobs add column if not exists occupation_title text;

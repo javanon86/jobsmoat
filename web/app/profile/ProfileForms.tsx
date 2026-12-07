@@ -19,7 +19,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
       </label>
       <label>
         Location
-        <input name="location" defaultValue={profile.location ?? ""} maxLength={120} placeholder="City, state" autoComplete="address-level2" />
+        <input name="location" defaultValue={profile.location ?? ""} maxLength={120} placeholder="City, NY" autoComplete="address-level2" />
       </label>
       <div className="profile-form-actions">
         <button type="submit" className="button button-primary" disabled={pending}>
