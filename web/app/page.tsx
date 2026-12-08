@@ -13,6 +13,9 @@ import { regionFor } from "@/lib/regions";
 import { supabaseForUser } from "@/lib/supabase/server";
 import { withParams } from "@/lib/format";
 import { visitorLocation } from "@/lib/location";
+import { headers } from "next/headers";
+import ComingSoon from "@/components/ComingSoon";
+import { COMING_SOON_HEADER } from "@/lib/launch";
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -57,6 +60,7 @@ async function forYou(userId: string): Promise<ForYou | null> {
 }
 
 export default async function SearchPage({ searchParams }: PageProps) {
+  if ((await headers()).get(COMING_SOON_HEADER)) return <ComingSoon />;
   const raw = await searchParams;
   const params = toParams(raw);
   const viewer = await getViewer();

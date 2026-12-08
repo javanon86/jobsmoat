@@ -7,6 +7,8 @@ import NavLinks, { LogoTag, SideSwitch } from "@/components/NavLinks";
 import { PageViews } from "@/components/Track";
 import { Suspense } from "react";
 import { getMyCompany } from "@/lib/employer";
+import { headers } from "next/headers";
+import { COMING_SOON_HEADER } from "@/lib/launch";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,6 +19,21 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  if ((await headers()).get(COMING_SOON_HEADER)) {
+    return (
+      <html lang="en">
+        <body className="soon-body">
+          <main className="site-main">{children}</main>
+          <footer className="site-footer">
+            <p className="footer-links">
+              © {new Date().getFullYear()} JobsMoat · <Link href="/privacy">Privacy Policy</Link> ·{" "}
+              <Link href="/terms">Terms of Use</Link>
+            </p>
+          </footer>
+        </body>
+      </html>
+    );
+  }
   const viewer = await getViewer();
   const signedIn = Boolean(viewer);
   const employer = Boolean(await getMyCompany(viewer));
