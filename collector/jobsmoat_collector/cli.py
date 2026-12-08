@@ -80,7 +80,7 @@ def build_sources(settings: Settings, wanted: set[str], conn=None, ats: Optional
             boards.update({(b.ats, b.token): b for b in db.load_boards(conn, ats)})
         chosen = [b for b in boards.values() if in_shard(f"{b.ats}/{b.token}", shard)]
         if chosen:
-            known = db.active_source_ids(conn, "workday") if conn is not None else frozenset()
+            known = db.known_ids(conn, "workday", backfill=300) if conn is not None else frozenset()
             sources.append(ATSBoardsSource(chosen, known=known))
             log.info("Employer boards this run: %d", len(chosen))
         else:
@@ -88,7 +88,7 @@ def build_sources(settings: Settings, wanted: set[str], conn=None, ats: Optional
     if "nycjobs" in wanted:
         sources.append(NYCJobsSource())
     if "statejobs" in wanted:
-        known = db.active_source_ids(conn, "statejobs") if conn is not None else frozenset()
+        known = db.known_ids(conn, "statejobs", backfill=2500) if conn is not None else frozenset()
         sources.append(StateJobsSource(known=known))
     if "email" in wanted:
         if settings.email_alerts_enabled and settings.imap_user and settings.imap_password:

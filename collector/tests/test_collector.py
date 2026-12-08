@@ -728,3 +728,24 @@ def test_nationwide_archive_goes_straight_to_storage_and_never_touches_jobs(monk
     assert cli.cmd_archive_national(args, Settings()) == 0
     assert [p for p in uploaded if "/postings/" in p] == []
     conn.close()
+
+
+def test_known_ids_leave_unarchived_jobs_to_be_read_again():
+    import os
+
+    from jobsmoat_collector import archive, db
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    conn = db.connect(url)
+    conn.execute("drop table if exists jobs, posting_hashes, archive_chunks cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    jobs = process([Job(source="statejobs", source_job_id=str(i), title=f"Clerk {i}", url=f"https://x/{i}",
+                        city="Albany", state="NY") for i in range(5)])
+    db.upsert_jobs(conn, jobs)
+    archive.record(conn, "statejobs", jobs[:2])
+    known = db.known_ids(conn, "statejobs", backfill=2)
+    assert len(known) == 3 and {j.source_job_id for j in jobs[:2]} <= known
+    assert db.known_ids(conn, "statejobs", backfill=10) == frozenset(j.source_job_id for j in jobs[:2])
+    conn.close()

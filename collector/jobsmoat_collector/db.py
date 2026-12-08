@@ -258,6 +258,20 @@ def active_source_ids(conn: psycopg.Connection, source: str) -> frozenset:
     return frozenset(r[0] for r in rows)
 
 
+def known_ids(conn: psycopg.Connection, source: str, backfill: int) -> frozenset:
+    """Active ids a source may skip re-reading. Up to `backfill` live jobs never saved to the
+    posting archive are left out, so their full details get read and archived this run."""
+    active = active_source_ids(conn, source)
+    try:
+        archived = {r[0] for r in conn.execute(
+            "select source_job_id from posting_hashes where source = %s", (source,)).fetchall()}
+    except psycopg.errors.UndefinedTable:
+        conn.rollback()
+        return active
+    missing = sorted(active - archived)[:backfill]
+    return frozenset(active - set(missing))
+
+
 def touch_jobs(conn: psycopg.Connection, source: str, ids: Iterable[str]) -> int:
     """Mark jobs as seen in this run without rewriting them."""
     ids = list(ids)
