@@ -48,6 +48,8 @@ class Job:
     salary_period: Optional[str] = None  # hour | day | week | month | year
     salary_currency: Optional[str] = "USD"
     description_snippet: Optional[str] = None
+    # Full plain-text description: kept only in the posting archive (archive.py), never in the jobs table
+    description_text: Optional[str] = None
     posted_at: Optional[datetime] = None
 
     # Filled in by the Moat scorer

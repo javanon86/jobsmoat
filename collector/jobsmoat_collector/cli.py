@@ -11,6 +11,8 @@
   jobsmoat-collect export-rules            refresh web/data/moat-rules.json after editing the scorer
   jobsmoat-collect build-index --onet DIR --exposure FILE   rebuild the JobsMoat Index from O*NET
   jobsmoat-collect load-index              copy the index into the occupations table
+  jobsmoat-collect snapshot-stats          save today's job counts by region, band, family ...
+  jobsmoat-collect archive-upload          move archived postings to object storage
 """
 
 from __future__ import annotations
@@ -147,6 +149,7 @@ def cmd_run(args, settings: Settings) -> int:
             if conn:
                 upserted = db.upsert_jobs(conn, jobs)
                 touched = getattr(source, "touched_ids", set())
+                _archive(conn, source.name, jobs, touched)
                 if isinstance(source, ATSBoardsSource):
                     db.touch_jobs(conn, "workday", touched)
                     seen = {j.source_job_id for j in jobs} | touched
@@ -187,6 +190,42 @@ def cmd_run(args, settings: Settings) -> int:
             json.dump([j.to_dict() for j in all_jobs], fh, indent=2, default=str)
         log.info("Wrote %d jobs to %s", len(all_jobs), args.out)
     return 1 if failures else 0
+
+
+def _archive(conn, source_name: str, jobs, touched) -> None:
+    """Save new and changed postings to the archive. A failure here never stops collection."""
+    from . import archive
+
+    try:
+        saved, seen = archive.record(conn, source_name, jobs, touched)
+        log.info("%s: archived %d new or changed postings (%d seen)", source_name, saved, seen)
+    except Exception:
+        conn.rollback()
+        log.exception("%s: archiving failed", source_name)
+
+
+def cmd_archive_upload(args, settings: Settings) -> int:
+    from . import archive
+
+    cfg = archive.storage_from_env()
+    conn = db.connect(settings.database_url)
+    waiting = conn.execute("select count(*), coalesce(sum(bytes), 0) from archive_chunks where uploaded_at is null").fetchone()
+    if not cfg:
+        log.warning("No archive storage set up yet (ARCHIVE_S3_* secrets); %d chunks (%.1f MB) wait in the database",
+                    waiting[0], waiting[1] / 1e6)
+        return 0
+    moved = archive.upload_pending(conn, archive.s3_putter(cfg))
+    log.info("Uploaded %d archive chunks to %s", moved, cfg["bucket"])
+    return 0
+
+
+def cmd_snapshot_stats(args, settings: Settings) -> int:
+    from . import archive
+
+    conn = db.connect(settings.database_url)
+    n = archive.snapshot_stats(conn)
+    log.info("Saved %d daily stats rows", n)
+    return 0
 
 
 def _parse_shard(text: str) -> tuple[int, int]:
@@ -307,6 +346,11 @@ def cmd_load_index(args, settings: Settings) -> int:
 STATS_QUERIES = {
     "Database size (Supabase free plan holds 500 MB)": """select pg_size_pretty(pg_database_size(current_database())),
                        (select count(*) from jobs) as all_jobs, (select count(*) from jobs where is_active) as live_jobs""",
+    "Posting archive (chunks / postings / MB waiting in the database / MB uploaded)": """select count(*),
+                       coalesce(sum(rows) filter (where kind = 'postings'), 0),
+                       round(coalesce(sum(bytes) filter (where uploaded_at is null), 0) / 1e6, 1),
+                       round(coalesce(sum(bytes) filter (where uploaded_at is not null), 0) / 1e6, 1) from archive_chunks""",
+    "Daily stats series (days kept)": """select count(distinct day), min(day), max(day) from daily_stats""",
     "Usage, last 7 days (events / visitors)": """select type, count(*), count(distinct session_id) from events
                        where created_at > now() - interval '7 days' group by 1 order by 2 desc""",
     "Top searches, last 30 days": """select lower(query), count(*) from events where type = 'search' and query is not null
@@ -470,6 +514,9 @@ def main(argv=None) -> int:
     rp.add_argument("--reject", help="comma-separated job ids to reject")
     rp.set_defaults(func=cmd_review_posts)
     sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
+    sub.add_parser("archive-upload", help="move archived postings to object storage").set_defaults(func=cmd_archive_upload)
+    sub.add_parser("snapshot-stats", help="save today's job counts by region, band, family ...").set_defaults(
+        func=cmd_snapshot_stats)
     sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)
 
     export = sub.add_parser("export-rules", help="write the scoring rules the website uses")

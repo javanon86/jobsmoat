@@ -21,7 +21,7 @@ from typing import Iterable, Optional
 from urllib.parse import urlparse
 
 from ..models import Job
-from ..normalize import (clean_text, html_to_snippet, normalize_employment, parse_datetime,
+from ..normalize import (clean_text, html_to_snippet, html_to_text, normalize_employment, parse_datetime,
                          parse_location, parse_pay_text, parse_workday_location, to_number)
 from .base import BOARD_RETRY_STATUSES, Robots, Source, make_session
 
@@ -36,6 +36,16 @@ class Board:
 
 
 # ----------------------------------------------------------------------------- Greenhouse
+
+def lever_full_text(j: dict) -> Optional[str]:
+    """Lever splits a posting into an opening, lists (requirements etc.) and a closing."""
+    parts = [j.get("description") or j.get("descriptionPlain") or ""]
+    for block in j.get("lists") or []:
+        parts.append(f"<h3>{block.get('text') or ''}</h3><ul>{block.get('content') or ''}</ul>")
+    parts.append(j.get("additional") or j.get("additionalPlain") or "")
+    joined = "\n".join(p for p in parts if p)
+    return joined or None
+
 
 def parse_greenhouse(j: dict, board: Board) -> Optional[Job]:
     if not j.get("title") or not j.get("absolute_url"):
@@ -54,6 +64,7 @@ def parse_greenhouse(j: dict, board: Board) -> Optional[Job]:
         salary_max=hi,
         salary_period=period,
         description_snippet=html_to_snippet(j.get("content")),
+        description_text=html_to_text(j.get("content")),
         posted_at=parse_datetime(j.get("first_published") or j.get("updated_at")),
     )
 
@@ -87,6 +98,7 @@ def parse_lever(j: dict, board: Board) -> Optional[Job]:
         salary_period=period,
         salary_currency=salary.get("currency") or "USD",
         description_snippet=html_to_snippet(j.get("descriptionPlain") or j.get("description")),
+        description_text=html_to_text(lever_full_text(j)),
         posted_at=parse_datetime(j.get("createdAt")),
     )
 
@@ -138,6 +150,7 @@ def parse_ashby(j: dict, board: Board) -> Optional[Job]:
         salary_period=period,
         salary_currency=currency,
         description_snippet=html_to_snippet(j.get("descriptionPlain") or j.get("descriptionHtml")),
+        description_text=html_to_text(j.get("descriptionHtml") or j.get("descriptionPlain")),
         posted_at=parse_datetime(j.get("publishedAt")),
     )
 
@@ -221,6 +234,7 @@ def apply_workday_detail(job: Job, info: dict) -> Job:
                 break
     text = html_to_snippet(info.get("jobDescription"), limit=6000)
     job.description_snippet = html_to_snippet(info.get("jobDescription"))
+    job.description_text = html_to_text(info.get("jobDescription"))
     job.salary_min, job.salary_max, job.salary_period = parse_pay_text(text)
     job.employment_type = normalize_employment(info.get("timeType"))
     remote = (info.get("remoteType") or "").lower()

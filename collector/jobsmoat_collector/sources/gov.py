@@ -17,7 +17,7 @@ from typing import Iterable, Optional
 from bs4 import BeautifulSoup
 
 from ..models import Job
-from ..normalize import clean_text, html_to_snippet, parse_datetime, to_number
+from ..normalize import clean_text, html_to_snippet, html_to_text, parse_datetime, to_number
 from .base import Robots, Source, make_session
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,10 @@ def _past_deadline(post_until: Optional[str], today: date) -> bool:
     return False
 
 
+NYC_TEXT_FIELDS = (("job_description", "Job description"), ("minimum_qual_requirements", "Minimum qualifications"),
+                   ("preferred_skills", "Preferred skills"), ("additional_information", "Additional information"))
+
+
 def parse_nyc_rows(rows: list[dict], today: Optional[date] = None) -> list[Job]:
     """One job per job_id, public (External) postings only, skipping ones past their deadline."""
     today = today or date.today()
@@ -78,6 +82,8 @@ def parse_nyc_rows(rows: list[dict], today: Optional[date] = None) -> list[Job]:
             salary_max=hi if hi else None,
             salary_period=NYC_PERIODS.get((r.get("salary_frequency") or "").lower()),
             description_snippet=html_to_snippet(r.get("job_description")),
+            description_text=html_to_text("\n".join(
+                f"<h3>{label}</h3><p>{r[key]}</p>" for key, label in NYC_TEXT_FIELDS if r.get(key))),
             posted_at=parse_datetime(r.get("posting_date")),
         )
     return list(jobs.values())
@@ -175,6 +181,7 @@ def parse_state_detail(page: str, row: dict) -> Job:
         salary_max=hi,
         salary_period=period,
         description_snippet=html_to_snippet(duties),
+        description_text="\n".join(lines) or None,
         posted_at=parse_datetime(row.get("posted")),
     )
 

@@ -161,6 +161,52 @@ create table if not exists alert_signups (
 
 alter table alert_signups enable row level security;
 
+-- ---------------------------------------------------------------------------
+-- The posting archive: JobsMoat keeps every version of every posting it sees.
+-- Each collector run writes the postings that are new or changed since their last
+-- archived version (full description included) plus the list of ids seen, as gzip
+-- JSON-lines chunks. Chunks wait here until `archive-upload` moves them to object
+-- storage, then only their path is kept. Nothing here is reachable through the API.
+-- ---------------------------------------------------------------------------
+create table if not exists posting_hashes (
+    source        text        not null,
+    source_job_id text        not null,
+    content_hash  text        not null,
+    archived_at   timestamptz not null default now(),
+    primary key (source, source_job_id)
+);
+
+create table if not exists archive_chunks (
+    id          bigserial   primary key,
+    created_at  timestamptz not null default now(),
+    day         date        not null default current_date,
+    source      text        not null,
+    kind        text        not null check (kind in ('postings', 'seen')),
+    rows        integer     not null,
+    bytes       integer     not null,
+    data        bytea,                 -- gzip JSON lines; null once uploaded
+    path        text,                  -- object storage key once uploaded
+    uploaded_at timestamptz
+);
+create index if not exists archive_chunks_pending_idx on archive_chunks (id) where uploaded_at is null;
+
+-- One row per day per slice: the time series workforce boards and researchers ask for.
+create table if not exists daily_stats (
+    day               date    not null,
+    dimension         text    not null,   -- all | source | region | band | family | employment | workplace
+    value             text    not null,
+    active_jobs       integer not null,
+    new_jobs          integer not null,
+    with_pay          integer not null,
+    median_annual_pay numeric,
+    avg_moat          numeric,
+    primary key (day, dimension, value)
+);
+
+alter table posting_hashes enable row level security;
+alter table archive_chunks enable row level security;
+alter table daily_stats    enable row level security;
+
 -- Supabase already has the "anon" role; plain Postgres (tests, local dev) needs it created.
 do $$ begin
     if not exists (select 1 from pg_roles where rolname = 'anon') then

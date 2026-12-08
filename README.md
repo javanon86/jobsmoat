@@ -91,6 +91,15 @@ Visitors can browse and check their job without an account. **Apply** and **Save
 3. Authentication → Emails → templates "Magic link" and "Confirm signup": make the button link `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` so links work even when opened in a different browser or app.
 4. Before launch, set up custom SMTP (Authentication → Emails → SMTP) so sign-in emails aren't limited to a few per hour.
 
+## Posting archive and daily stats (`collector/jobsmoat_collector/archive.py`)
+
+JobsMoat keeps everything it collects.
+
+- **Every version of every posting:** each collector run archives the postings that are new or changed since their last saved version, with the full description (never for email alerts), plus the list of every id seen, so any day's New York job market can be rebuilt. Unchanged postings only cost a hash check (`posting_hashes`).
+- **Where it goes:** gzip JSON-lines chunks wait in `archive_chunks` until `archive-upload` moves them to S3-compatible storage at `jobs/YYYY/MM/DD/{postings|seen}/{source}-{id}.jsonl.gz`. Set the `ARCHIVE_S3_ENDPOINT`, `ARCHIVE_S3_REGION`, `ARCHIVE_S3_ACCESS_KEY_ID`, `ARCHIVE_S3_SECRET_ACCESS_KEY` and `ARCHIVE_S3_BUCKET` secrets (Supabase Storage → S3 access keys, private bucket `archive`).
+- **Daily stats:** `snapshot-stats` saves one row per day for New York overall and per source, region, Moat band, occupation family, employment type and workplace type: live jobs, new jobs, jobs with pay, median annual pay, average Moat Score. Kept in the database forever (`daily_stats`).
+- Both run in the `archive` job of **Collect employer boards and state jobs**; **Job stats** reports archive size and how many days of stats exist.
+
 ## Outcome data and usage (`db/outcomes.sql`)
 
 - **Welcome step (`/welcome`):** after someone's first sign-in they're asked, optionally, where they are in their search, what job they're leaving or last had (stored with its Moat Score and occupation code), and where they're looking. Employers skip it.

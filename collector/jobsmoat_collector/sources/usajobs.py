@@ -60,6 +60,7 @@ def parse_item(item: dict) -> Optional[Job]:
         salary_max=to_number(pay.get("MaximumRange")),
         salary_period=RATE_INTERVALS.get(pay.get("RateIntervalCode")),
         description_snippet=clean_text((details.get("JobSummary") or "")[:280]) or None,
+        description_text="\n".join(filter(None, [details.get("JobSummary"), *(details.get("MajorDuties") or [])])) or None,
         posted_at=parse_datetime(d.get("PublicationStartDate")),
     )
 

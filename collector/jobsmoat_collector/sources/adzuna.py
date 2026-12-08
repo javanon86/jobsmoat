@@ -57,6 +57,7 @@ def parse_result(r: dict) -> Optional[Job]:
         salary_max=None if str(r.get("salary_is_predicted")) == "1" else to_number(r.get("salary_max")),
         salary_period="year" if r.get("salary_min") and str(r.get("salary_is_predicted")) != "1" else None,
         description_snippet=snippet,
+        description_text=clean_text(r.get("description")) or None,
         posted_at=parse_datetime(r.get("created")),
     )
 

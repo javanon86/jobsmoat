@@ -41,6 +41,16 @@ def clean_text(value: Optional[str]) -> Optional[str]:
     return value or None
 
 
+def html_to_text(raw_html: Optional[str]) -> Optional[str]:
+    """The whole description as plain text, line breaks kept, for the posting archive."""
+    if not raw_html:
+        return None
+    soup = BeautifulSoup(html.unescape(raw_html), "html.parser")
+    lines = (clean_text(line) for line in soup.get_text("\n").splitlines())
+    text = "\n".join(line for line in lines if line)
+    return text or None
+
+
 def html_to_snippet(raw_html: Optional[str], limit: int = 280) -> Optional[str]:
     """Turn an HTML description into a short plain-text snippet."""
     if not raw_html:

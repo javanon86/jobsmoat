@@ -607,3 +607,76 @@ def test_board_client_stops_on_unreadable_robots_and_paces_workday(monkeypatch):
     assert sleeps and max(sleeps) > 2.5
     # boards never retry a 429
     assert 429 not in client.session.get_adapter("https://x").max_retries.status_forcelist
+
+
+def test_posting_archive_keeps_new_and_changed_versions_only():
+    import os
+    from datetime import date
+
+    from jobsmoat_collector import archive, db
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    conn = db.connect(url)
+    conn.execute("drop table if exists posting_hashes, archive_chunks, daily_stats cascade")
+    conn.commit()
+    db.apply_schema(conn)
+
+    def job(i, pay=50000, text="Wire buildings"):
+        return Job(source="greenhouse", source_job_id=f"acme:{i}", title=f"Electrician {i}", url=f"https://x/{i}",
+                   state="NY", salary_min=pay, salary_period="year", description_text=text)
+
+    saved, seen = archive.record(conn, "ats", [job(1), job(2)], {"acme:3"})
+    assert (saved, seen) == (2, 3)
+    saved, _ = archive.record(conn, "ats", [job(1), job(2)])
+    assert saved == 0  # nothing changed: only the seen list is written
+    saved, _ = archive.record(conn, "ats", [job(1), job(2, text="Wire buildings and install solar")])
+    assert saved == 1
+
+    rows = conn.execute("select kind, rows, data from archive_chunks order by id").fetchall()
+    assert [(k, n) for k, n, _ in rows] == [("postings", 2), ("seen", 3), ("seen", 2), ("postings", 1), ("seen", 2)]
+    changed = archive.read_chunk(bytes(rows[3][2]))[0]
+    assert changed["change"] == "changed" and "solar" in changed["description_text"]
+    assert archive.read_chunk(bytes(rows[1][2]))[0]["ids"] == ["acme:1", "acme:2", "acme:3"]
+
+    # email alerts never keep descriptions
+    alert = Job(source="email:indeed", source_job_id="e1", title="Plumber", url="https://x/e1",
+                description_text="from an alert", description_snippet="alert")
+    archive.record(conn, "email", [alert])
+    last = conn.execute("select data from archive_chunks where kind = 'postings' order by id desc limit 1").fetchone()[0]
+    rec = archive.read_chunk(bytes(last))[0]
+    assert rec["description_text"] is None and rec["description_snippet"] is None
+
+    uploaded = {}
+    assert archive.upload_pending(conn, lambda path, data: uploaded.__setitem__(path, data)) == 7
+    assert all(p.startswith("jobs/") and p.endswith(".jsonl.gz") for p in uploaded)
+    assert conn.execute("select count(*) from archive_chunks where data is not null").fetchone()[0] == 0
+    assert archive.upload_pending(conn, lambda p, d: None) == 0
+    conn.close()
+
+
+def test_daily_stats_snapshot():
+    import os
+    from datetime import date
+
+    from jobsmoat_collector import archive, db
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    conn = db.connect(url)
+    conn.execute("drop table if exists jobs, daily_stats cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    jobs = process([
+        Job(source="greenhouse", source_job_id="1", title="Electrician", url="https://x/1", location_text="Albany, NY",
+            salary_min=30, salary_max=40, salary_period="hour"),
+        Job(source="adzuna", source_job_id="2", title="Data Entry Clerk", url="https://x/2", location_text="Buffalo, NY"),
+    ])
+    db.upsert_jobs(conn, jobs)
+    assert archive.snapshot_stats(conn, date(2026, 12, 8)) > 0
+    total = conn.execute("select active_jobs, new_jobs, with_pay, median_annual_pay from daily_stats "
+                         "where day = '2026-12-08' and dimension = 'all'").fetchone()
+    assert total[0] == 2 and total[2] == 1 and float(total[3]) == 35 * 2080
+    archive.snapshot_stats(conn, date(2026, 12, 8))  # same day again: updated, not duplicated
+    assert conn.execute("select count(*) from daily_stats where dimension = 'all'").fetchone()[0] == 1
+    conn.close()
