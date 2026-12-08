@@ -65,8 +65,26 @@ def read_chunk(data: bytes) -> list[dict]:
     return [json.loads(line) for line in gzip.decompress(data).splitlines() if line.strip()]
 
 
+def _store(conn: psycopg.Connection, day: date, source: str, kind: str, rows: int, data: bytes, sink=None) -> None:
+    """Save a chunk: in the database to wait for upload, or straight to object storage when
+    `sink(path, data)` is given (large nationwide runs never pass through the database)."""
+    if sink is None:
+        conn.execute(
+            "insert into archive_chunks (day, source, kind, rows, bytes, data) values (%s, %s, %s, %s, %s, %s)",
+            (day, source, kind, rows, len(data), data),
+        )
+        return
+    chunk_id = conn.execute(
+        "insert into archive_chunks (day, source, kind, rows, bytes) values (%s, %s, %s, %s, %s) returning id",
+        (day, source, kind, rows, len(data)),
+    ).fetchone()[0]
+    path = chunk_path(day, source, kind, chunk_id)
+    sink(path, data)
+    conn.execute("update archive_chunks set path = %s, uploaded_at = now() where id = %s", (path, chunk_id))
+
+
 def record(conn: psycopg.Connection, source: str, jobs: list[Job], seen_ids: Iterable[str] = (),
-           now: Optional[datetime] = None) -> tuple[int, int]:
+           now: Optional[datetime] = None, sink=None, write_seen: bool = True) -> tuple[int, int]:
     """Archive one source's run. Returns (postings archived, ids seen)."""
     now = now or datetime.now(timezone.utc)
     by_source: dict[str, list[Job]] = {}
@@ -88,10 +106,7 @@ def record(conn: psycopg.Connection, source: str, jobs: list[Job], seen_ids: Ite
              "change": "changed" if j.source_job_id in known else "new", **_clean(j)}
             for j in changed
         )
-        conn.execute(
-            "insert into archive_chunks (day, source, kind, rows, bytes, data) values (%s, %s, 'postings', %s, %s, %s)",
-            (now.date(), job_source, n, len(data), data),
-        )
+        _store(conn, now.date(), job_source, "postings", n, data, sink)
         with conn.cursor() as cur:
             cur.executemany(
                 "insert into posting_hashes (source, source_job_id, content_hash, archived_at) values (%s, %s, %s, %s) "
@@ -102,14 +117,22 @@ def record(conn: psycopg.Connection, source: str, jobs: list[Job], seen_ids: Ite
         archived += n
 
     seen = sorted({*seen_ids, *(j.source_job_id for j in jobs)})
-    if seen:
-        data, _ = _gzip_lines([{"v": ARCHIVE_VERSION, "seen_at": now.isoformat(), "run_source": source, "ids": seen}])
-        conn.execute(
-            "insert into archive_chunks (day, source, kind, rows, bytes, data) values (%s, %s, 'seen', %s, %s, %s)",
-            (now.date(), source, len(seen), len(data), data),
-        )
+    if seen and write_seen:
+        write_seen_list(conn, source, seen, now, sink, commit=False)
     conn.commit()
     return archived, len(seen)
+
+
+def write_seen_list(conn: psycopg.Connection, source: str, ids: Iterable[str], now: Optional[datetime] = None,
+                    sink=None, commit: bool = True) -> int:
+    now = now or datetime.now(timezone.utc)
+    ids = sorted(set(ids))
+    if ids:
+        data, _ = _gzip_lines([{"v": ARCHIVE_VERSION, "seen_at": now.isoformat(), "run_source": source, "ids": ids}])
+        _store(conn, now.date(), source, "seen", len(ids), data, sink)
+        if commit:
+            conn.commit()
+    return len(ids)
 
 
 # ---------------------------------------------------------------------------

@@ -13,6 +13,7 @@
   jobsmoat-collect load-index              copy the index into the occupations table
   jobsmoat-collect snapshot-stats          save today's job counts by region, band, family ...
   jobsmoat-collect archive-upload          move archived postings to object storage
+  jobsmoat-collect archive-national --ats greenhouse --shard 0/4   every job, every state, into the archive
 """
 
 from __future__ import annotations
@@ -216,6 +217,56 @@ def cmd_archive_upload(args, settings: Settings) -> int:
         return 0
     moved = archive.upload_pending(conn, archive.s3_putter(cfg))
     log.info("Uploaded %d archive chunks to %s", moved, cfg["bucket"])
+    return 0
+
+
+NATIONAL_ATS = ("greenhouse", "lever", "ashby")  # Workday rate-limits too hard for a full nationwide read
+
+
+def cmd_archive_national(args, settings: Settings) -> int:
+    """Archive every job on every known board, in every state. Website stays New York only:
+    nothing here touches the jobs table. Needs object storage; chunks go straight there."""
+    from . import archive
+    from .discovery import in_shard
+    from .sources.ats_boards import BoardBlocked, BoardClient, fetch_board
+
+    cfg = archive.storage_from_env()
+    if not cfg:
+        log.warning("Nationwide archive needs object storage (ARCHIVE_S3_* secrets); skipping")
+        return 0
+    conn = db.connect(settings.database_url)
+    put = archive.s3_putter(cfg)
+    shard = _parse_shard(args.shard) if args.shard else None
+    boards = [b for b in db.boards_for_archive(conn, args.ats) if in_shard(f"{b.ats}/{b.token}", shard)]
+    if args.limit:
+        boards = boards[: args.limit]
+    label = f"us-{args.ats}"
+    client = BoardClient()
+    buffer: list[Job] = []
+    seen: set[str] = set()
+    saved = read = failed = 0
+    for board in boards:
+        try:
+            jobs = process(fetch_board(client, board, ny_only=False))
+        except BoardBlocked as exc:
+            failed += 1
+            log.warning("%s/%s skipped: %s", board.ats, board.token, exc)
+            continue
+        except Exception as exc:  # one bad board must not stop the rest
+            failed += 1
+            log.warning("%s/%s failed: %s", board.ats, board.token, exc)
+            continue
+        read += 1
+        buffer.extend(jobs)
+        seen.update(j.source_job_id for j in jobs)
+        if len(buffer) >= args.chunk:
+            saved += archive.record(conn, label, buffer, sink=put, write_seen=False)[0]
+            buffer = []
+    if buffer:
+        saved += archive.record(conn, label, buffer, sink=put, write_seen=False)[0]
+    archive.write_seen_list(conn, label, seen, sink=put)
+    log.info("%s: %d boards read, %d failed, %d jobs seen, %d new or changed postings archived",
+             label, read, failed, len(seen), saved)
     return 0
 
 
@@ -515,6 +566,12 @@ def main(argv=None) -> int:
     rp.set_defaults(func=cmd_review_posts)
     sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
     sub.add_parser("archive-upload", help="move archived postings to object storage").set_defaults(func=cmd_archive_upload)
+    nat = sub.add_parser("archive-national", help="archive every job on every known board, all states (storage only)")
+    nat.add_argument("--ats", required=True, choices=NATIONAL_ATS)
+    nat.add_argument("--shard", help="one slice of the boards, e.g. 0/4")
+    nat.add_argument("--limit", type=int, default=0, help="read at most this many boards (testing)")
+    nat.add_argument("--chunk", type=int, default=5000, help="postings per archive file")
+    nat.set_defaults(func=cmd_archive_national)
     sub.add_parser("snapshot-stats", help="save today's job counts by region, band, family ...").set_defaults(
         func=cmd_snapshot_stats)
     sub.add_parser("load-index", help="load the bundled index into the occupations table").set_defaults(func=cmd_load_index)

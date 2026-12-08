@@ -680,3 +680,51 @@ def test_daily_stats_snapshot():
     archive.snapshot_stats(conn, date(2026, 12, 8))  # same day again: updated, not duplicated
     assert conn.execute("select count(*) from daily_stats where dimension = 'all'").fetchone()[0] == 1
     conn.close()
+
+
+def test_nationwide_archive_goes_straight_to_storage_and_never_touches_jobs(monkeypatch):
+    import argparse
+    import os
+
+    from jobsmoat_collector import archive, cli, db
+    from jobsmoat_collector.config import Settings
+    from jobsmoat_collector.sources import ats_boards
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    conn = db.connect(url)
+    conn.execute("drop table if exists jobs, employer_boards, posting_hashes, archive_chunks cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    db.add_board_candidates(conn, "greenhouse", {"acme": 5, "beta": 2, "nojobs": 1})
+    conn.execute("update employer_boards set total_jobs = 3 where board_token in ('acme', 'beta')")
+    conn.execute("update employer_boards set enabled = false, total_jobs = 0 where board_token = 'nojobs'")
+    conn.commit()
+
+    def fake_fetch(client, board, known=frozenset(), touched=None, ny_only=True):
+        assert ny_only is False
+        if board.token == "beta":
+            raise ats_boards.BoardBlocked("403 from beta")
+        return [Job(source="greenhouse", source_job_id=f"acme:{i}", title=f"Analyst {i}", url=f"https://x/{i}",
+                    location_text=loc, description_text="Model credit risk") for i, loc in
+                enumerate(["Austin, TX", "Chicago, IL", "New York, NY"])]
+
+    uploaded = {}
+    monkeypatch.setattr(ats_boards, "fetch_board", fake_fetch)
+    monkeypatch.setattr(archive, "storage_from_env", lambda: {"bucket": "archive"})
+    monkeypatch.setattr(archive, "s3_putter", lambda cfg: lambda path, data: uploaded.__setitem__(path, data))
+    monkeypatch.setenv("DATABASE_URL", url)
+    args = argparse.Namespace(ats="greenhouse", shard=None, limit=0, chunk=2)
+    assert cli.cmd_archive_national(args, Settings()) == 0
+
+    rows = conn.execute("select kind, rows, data is null, path from archive_chunks order by id").fetchall()
+    assert [(k, n) for k, n, _, _ in rows] == [("postings", 3), ("seen", 3)]
+    assert all(empty and path in uploaded for _, _, empty, path in rows)  # nothing waits in the database
+    states = {r["state"] for path, data in uploaded.items() if "/postings/" in path for r in archive.read_chunk(data)}
+    assert states == {"TX", "IL", "NY"}
+    assert conn.execute("select count(*) from jobs").fetchone()[0] == 0  # website untouched
+
+    uploaded.clear()  # second day, nothing changed: only the seen list
+    assert cli.cmd_archive_national(args, Settings()) == 0
+    assert [p for p in uploaded if "/postings/" in p] == []
+    conn.close()

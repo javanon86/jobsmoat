@@ -203,6 +203,16 @@ def load_boards(conn: psycopg.Connection, ats: Optional[list[str]] = None) -> li
     return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]
 
 
+def boards_for_archive(conn: psycopg.Connection, ats: str) -> list[Board]:
+    """Every board known to have jobs anywhere, for the nationwide archive (not the website)."""
+    rows = conn.execute(
+        "select ats, board_token, company_name from employer_boards where ats = %s "
+        "and (enabled or coalesce(total_jobs, 0) > 0) order by board_token",
+        (ats,),
+    ).fetchall()
+    return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]
+
+
 def add_board_candidates(conn: psycopg.Connection, ats: str, counts: dict[str, int]) -> int:
     """Store newly found boards switched off until `check-boards` sees New York jobs on them."""
     rows = [(ats, tok, tok.split("/")[0], n) for tok, n in counts.items()]
