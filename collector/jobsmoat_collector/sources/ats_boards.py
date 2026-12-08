@@ -18,11 +18,12 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Iterable, Optional
+from urllib.parse import urlparse
 
 from ..models import Job
 from ..normalize import (clean_text, html_to_snippet, normalize_employment, parse_datetime,
                          parse_location, parse_pay_text, parse_workday_location, to_number)
-from .base import Robots, Source, make_session
+from .base import BOARD_RETRY_STATUSES, Robots, Source, make_session
 
 log = logging.getLogger(__name__)
 
@@ -262,11 +263,13 @@ class BoardClient:
     """Polite HTTP for job boards: robots.txt, per-host pacing, no retries past a block."""
 
     def __init__(self, session=None, pause: float = 1.2):
-        self.session = session or make_session()
+        self.session = session or make_session(retry_statuses=BOARD_RETRY_STATUSES)
         self.robots = Robots(self.session)
         self.pause = pause
 
     def request(self, method: str, url: str, **kw):
+        if not self.robots.readable(url):
+            raise BoardBlocked(f"unavailable: robots.txt for {urlparse(url).netloc} could not be read (rate limited or down)")
         if not self.robots.allowed(url):
             raise BoardBlocked(f"robots.txt disallows {url}")
         self.robots.wait(url, self.pause)

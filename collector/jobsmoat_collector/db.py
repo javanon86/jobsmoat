@@ -221,7 +221,10 @@ def boards_to_check(conn: psycopg.Connection, ats: str, stale_days: int, limit: 
     rows = conn.execute(
         "select ats, board_token, company_name from employer_boards "
         "where ats = %s and found_via <> 'manual' "
-        "and (checked_at is null or checked_at < now() - make_interval(days => %s)) "
+        "and (checked_at is null or checked_at < now() - make_interval(days => %s) "
+        # a check stopped by a rate limit or an outage is retried the next day, not next month
+        "or (checked_at < now() - interval '20 hours' and (check_problem like 'blocked: 429%%' "
+        "or check_problem like 'blocked: unavailable%%' or check_problem like 'error:%%'))) "
         "order by checked_at nulls first, seen_pages desc nulls last limit %s",
         (ats, stale_days, limit),
     ).fetchall()

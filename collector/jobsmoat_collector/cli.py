@@ -232,7 +232,7 @@ def cmd_check_boards(args, settings: Settings) -> int:
                 totals["with_ny"] += 1
                 totals["ny_jobs"] += ny
                 log.info("%s/%s: %d New York jobs of %d", board.ats, board.token, ny, total)
-            if problem and "blocked" in problem and board.ats == "workday" and "429" in problem:
+            if problem and board.ats == "workday" and ("blocked: 429" in problem or "blocked: unavailable" in problem):
                 log.warning("Workday is rate limiting us; stopping this shard early")
                 break
     log.info("%s summary: %s", args.ats, totals)

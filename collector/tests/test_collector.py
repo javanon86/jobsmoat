@@ -554,6 +554,18 @@ def test_board_discovery_and_complete_feeds_in_database():
     db.record_board_check(conn, todo[0], None, 0, None, "blocked: 429")  # unreadable: stays on
     assert len(db.load_boards(conn, ["workday"])) == 1
     assert db.boards_to_check(conn, "workday", stale_days=30, limit=10) == []
+    # a rate-limited check comes back the next day; a clean one waits for the monthly re-check
+    conn.execute("update employer_boards set checked_at = now() - interval '1 day' where ats = 'workday'")
+    conn.commit()
+    assert [b.token for b in db.boards_to_check(conn, "workday", stale_days=30, limit=10)] == ["acme/wd5/External"]
+    db.record_board_check(conn, todo[0], None, 0, None, "blocked: unavailable: robots.txt for acme could not be read")
+    conn.execute("update employer_boards set checked_at = now() - interval '1 day' where ats = 'workday'")
+    conn.commit()
+    assert [b.token for b in db.boards_to_check(conn, "workday", stale_days=30, limit=10)] == ["acme/wd5/External"]
+    db.record_board_check(conn, todo[0], None, 0, None, "blocked: robots.txt disallows https://x")
+    conn.execute("update employer_boards set checked_at = now() - interval '1 day' where ats = 'workday'")
+    conn.commit()
+    assert db.boards_to_check(conn, "workday", stale_days=30, limit=10) == []
 
     jobs = process(parse_nyc_rows([
         {"job_id": str(i), "posting_type": "External", "business_title": f"Inspector {i}", "agency": "BUILDINGS"}
@@ -564,3 +576,34 @@ def test_board_discovery_and_complete_feeds_in_database():
     assert db.close_missing(conn, "nycjobs", {"0", "1", "2"}) == 1
     assert db.active_source_ids(conn, "nycjobs") == frozenset({"0", "1", "2"})
     conn.close()
+
+
+def test_board_client_stops_on_unreadable_robots_and_paces_workday(monkeypatch):
+    import time as _time
+    from jobsmoat_collector.sources import base as base_mod
+    from jobsmoat_collector.sources.ats_boards import BoardBlocked, BoardClient
+
+    calls = []
+
+    class Resp:
+        def __init__(self, status, text=""):
+            self.status_code, self.text = status, text
+
+    def fake_get(url, timeout=None, headers=None):
+        calls.append(url)
+        return Resp(429) if "busy" in url else Resp(404)
+
+    monkeypatch.setattr(base_mod.requests, "get", fake_get)
+    sleeps = []
+    monkeypatch.setattr(base_mod.time, "sleep", lambda s: sleeps.append(s))
+    client = BoardClient()
+    with pytest.raises(BoardBlocked, match="unavailable"):
+        client.get("https://busy.wd1.myworkdayjobs.com/wday/cxs/busy/x/jobs")
+    with pytest.raises(BoardBlocked, match="unavailable"):  # remembered: no second robots.txt request
+        client.get("https://busy.wd1.myworkdayjobs.com/wday/cxs/busy/x/jobs")
+    assert calls == ["https://busy.wd1.myworkdayjobs.com/robots.txt"]
+    # a second Workday employer shares the platform's pace
+    client.robots._parser("calm.wd5.myworkdayjobs.com")
+    assert sleeps and max(sleeps) > 2.5
+    # boards never retry a 429
+    assert 429 not in client.session.get_adapter("https://x").max_retries.status_forcelist

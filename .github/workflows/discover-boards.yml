@@ -43,8 +43,7 @@ jobs:
           - { name: greenhouse-1, args: "--ats greenhouse --shard 1/2" }
           - { name: lever,        args: "--ats lever" }
           - { name: ashby,        args: "--ats ashby" }
-          - { name: workday-0,    args: "--ats workday --shard 0/2" }
-          - { name: workday-1,    args: "--ats workday --shard 1/2" }
+          # Workday boards are checked daily in small batches by collect-daily.yml
     name: check ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

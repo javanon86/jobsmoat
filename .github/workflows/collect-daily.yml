@@ -19,8 +19,7 @@ jobs:
           - { name: greenhouse, args: "--sources ats --ats greenhouse" }
           - { name: lever,      args: "--sources ats --ats lever" }
           - { name: ashby,      args: "--sources ats --ats ashby" }
-          - { name: workday-0,  args: "--sources ats --ats workday --shard 0/2" }
-          - { name: workday-1,  args: "--sources ats --ats workday --shard 1/2" }
+          - { name: workday,    args: "--sources ats --ats workday" }
           - { name: statejobs,  args: "--sources statejobs" }
     name: ${{ matrix.name }}
     steps:
@@ -36,3 +35,11 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python -m jobsmoat_collector run ${{ matrix.args }}
+      # Workday rate-limits hard, so its new boards are checked a few hundred a day, one
+      # runner at a time, after the day's reading. Stops at the first sign of a rate limit.
+      - name: Check new Workday boards
+        if: matrix.name == 'workday'
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector check-boards --ats workday --limit 300

@@ -21,12 +21,19 @@ USER_AGENT = "JobsMoatBot/1.0 (+https://jobsmoat.com/bot)"
 ROBOTS_AGENT = "JobsMoatBot"
 
 
-def make_session(extra_headers: Optional[dict] = None) -> requests.Session:
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+# Job boards: a 429 means "slow down", so never retry it; stop and come back another day.
+BOARD_RETRY_STATUSES = (500, 502, 503, 504)
+# Workday hosts thousands of employers on one platform; ask it for at most one page every few seconds.
+WORKDAY_MIN_GAP = 3.0
+
+
+def make_session(extra_headers: Optional[dict] = None, retry_statuses: tuple = RETRY_STATUSES) -> requests.Session:
     session = requests.Session()
     retry = Retry(
         total=4,
         backoff_factor=1.5,
-        status_forcelist=(429, 500, 502, 503, 504),
+        status_forcelist=retry_statuses,
         allowed_methods=("GET",),
         respect_retry_after_header=True,
     )
@@ -71,8 +78,11 @@ class Robots:
     def _parser(self, host: str, scheme: str = "https") -> Optional[urllib.robotparser.RobotFileParser]:
         if host not in self._cache:
             rp = urllib.robotparser.RobotFileParser()
+            url = f"{scheme}://{host}/robots.txt"
+            self._pace(self._key(host), WORKDAY_MIN_GAP if self._key(host) != host else 0.0)
             try:
-                resp = self.session.get(f"{scheme}://{host}/robots.txt", timeout=20)
+                # one plain request: a rate-limited host gets no retries from us
+                resp = requests.get(url, timeout=20, headers={"User-Agent": USER_AGENT})
                 if resp.status_code == 429 or resp.status_code >= 500:
                     log.warning("robots.txt for %s answered %s: skipping the host this run", host, resp.status_code)
                     self._cache[host] = None
@@ -85,6 +95,22 @@ class Robots:
             self._cache[host] = rp
         return self._cache[host]
 
+    @staticmethod
+    def _key(host: str) -> str:
+        # Workday sites share one platform: pace them together, not per employer
+        return "myworkdayjobs.com" if host.endswith(".myworkdayjobs.com") else host
+
+    def _pace(self, key: str, delay: float) -> None:
+        elapsed = time.monotonic() - self._last_hit.get(key, 0.0)
+        if elapsed < delay:
+            time.sleep(delay - elapsed)
+        self._last_hit[key] = time.monotonic()
+
+    def readable(self, url: str) -> bool:
+        """False when robots.txt couldn't be read this run (rate limited or down)."""
+        u = urlparse(url)
+        return self._parser(u.netloc, u.scheme or "https") is not None
+
     def allowed(self, url: str) -> bool:
         u = urlparse(url)
         rp = self._parser(u.netloc, u.scheme or "https")
@@ -94,10 +120,8 @@ class Robots:
         """Pause so this host sees at most one request per max(minimum, Crawl-delay) seconds."""
         host = urlparse(url).netloc
         rp = self._cache.get(host)
-        # Workday sites share one platform: pace them together, not per employer
-        key = "myworkdayjobs.com" if host.endswith(".myworkdayjobs.com") else host
+        key = self._key(host)
         delay = max(minimum, float((rp and rp.crawl_delay(ROBOTS_AGENT)) or 0))
-        elapsed = time.monotonic() - self._last_hit.get(key, 0.0)
-        if elapsed < delay:
-            time.sleep(delay - elapsed)
-        self._last_hit[key] = time.monotonic()
+        if key != host:
+            delay = max(delay, WORKDAY_MIN_GAP)
+        self._pace(key, delay)
