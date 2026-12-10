@@ -86,6 +86,14 @@ def bamboohr():
         print("bamboohr detail skipped", exc)
 
 
+def bamboohr_html():
+    # boards whose /careers/list answered 200 but not JSON on Dec 10
+    for tok in ("xencor", "yellowstone", "zicasso"):
+        r = get(f"https://{tok}.bamboohr.com/careers/list")
+        if r is not None:
+            print("FINAL URL", r.url, "TYPE", r.headers.get("content-type"), "HISTORY", [h.status_code for h in r.history])
+
+
 def workday():
     # list without location facets, as the nationwide read will do
     get("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", method="POST",
