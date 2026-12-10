@@ -465,6 +465,13 @@ STATS_QUERIES = {
                        coalesce(sum(rows) filter (where kind = 'postings'), 0),
                        round(coalesce(sum(bytes) filter (where uploaded_at is null), 0) / 1e6, 1),
                        round(coalesce(sum(bytes) filter (where uploaded_at is not null), 0) / 1e6, 1) from archive_chunks""",
+    "Archived postings by source (postings / employers)": """select source, count(*),
+                       count(distinct split_part(source_job_id, ':', 1)) from posting_hashes
+                       group by 1 order by 2 desc""",
+    "Oracle overlap (postings / distinct host + requisition)": """select count(*),
+                       count(distinct split_part(split_part(source_job_id, ':', 1), '|', 1) || ':' ||
+                                      split_part(source_job_id, ':', 2))
+                       from posting_hashes where source = 'oracle'""",
     "Daily stats series (days kept)": """select count(distinct day), min(day), max(day) from daily_stats""",
     "Usage, last 7 days (events / visitors)": """select type, count(*), count(distinct session_id) from events
                        where created_at > now() - interval '7 days' group by 1 order by 2 desc""",
