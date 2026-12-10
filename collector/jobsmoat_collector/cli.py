@@ -107,9 +107,11 @@ def _state_name(settings: Settings) -> Optional[str]:
     return next((name.title() for name, c in US_STATES.items() if c == code), None)
 
 
-def process(jobs, states: tuple[str, ...] = ()) -> list[Job]:
-    """Normalize + score, keep only the target states, and drop duplicates inside one batch."""
-    out: dict[str, Job] = {}
+def score_all(jobs, states: tuple[str, ...] = ()) -> list[Job]:
+    """Normalize + score every posting, keep only the target states. Postings are kept even
+    when several share a title, employer and city (separate openings): the archive needs them."""
+    out: list[Job] = []
+    ids: set[tuple[str, str]] = set()
     for job in jobs:
         job = finalize(job)
         if states and job.state not in states:
@@ -117,10 +119,26 @@ def process(jobs, states: tuple[str, ...] = ()) -> list[Job]:
         if job.state == "NY":
             job.county, job.region = ny.locate(job.city, job.county, job.location_text)
         job = score_job(job)
+        key = (job.source, job.source_job_id)
+        if key not in ids:
+            ids.add(key)
+            out.append(job)
+    return out
+
+
+def dedupe(jobs: list[Job]) -> list[Job]:
+    """One listing per title, employer and city for the website, keeping the best source."""
+    out: dict[str, Job] = {}
+    for job in jobs:
         existing = out.get(job.dedupe_key)
         if existing is None or job.source_priority > existing.source_priority:
             out[job.dedupe_key] = job
     return list(out.values())
+
+
+def process(jobs, states: tuple[str, ...] = ()) -> list[Job]:
+    """Normalize + score, keep only the target states, and drop duplicates inside one batch."""
+    return dedupe(score_all(jobs, states))
 
 
 def cmd_run(args, settings: Settings) -> int:
@@ -145,12 +163,13 @@ def cmd_run(args, settings: Settings) -> int:
         run_id = db.start_run(conn, source.name) if conn else None
         fetched = upserted = deactivated = 0
         try:
-            jobs = process(source.fetch(), settings.target_states)
+            scored = score_all(source.fetch(), settings.target_states)
+            jobs = dedupe(scored)
             fetched = len(jobs)
             if conn:
                 upserted = db.upsert_jobs(conn, jobs)
                 touched = getattr(source, "touched_ids", set())
-                _archive(conn, source.name, jobs, touched)
+                _archive(conn, source.name, scored, touched)
                 if isinstance(source, ATSBoardsSource):
                     db.touch_jobs(conn, "workday", touched)
                     seen = {j.source_job_id for j in jobs} | touched
@@ -232,7 +251,7 @@ def _archive_feed(args, settings: Settings, conn, put) -> int:
         if not (settings.usajobs_api_key and settings.usajobs_email):
             log.warning("USAJOBS keys not set; skipping")
             return 0
-        jobs = process(USAJobsSource(settings.usajobs_api_key, settings.usajobs_email, []).fetch_all())
+        jobs = score_all(USAJobsSource(settings.usajobs_api_key, settings.usajobs_email, []).fetch_all())
     label = f"us-{args.ats}"
     saved = 0
     for i in range(0, len(jobs), args.chunk):
@@ -269,7 +288,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
     saved = read = failed = 0
     for board in boards:
         try:
-            jobs = process(fetch_board(client, board, ny_only=False))
+            jobs = score_all(fetch_board(client, board, ny_only=False))
         except BoardBlocked as exc:
             failed += 1
             log.warning("%s/%s skipped: %s", board.ats, board.token, exc)

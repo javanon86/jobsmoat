@@ -100,24 +100,40 @@ class USAJobsSource(Source):
                 if len(items) < self.results_per_page:
                     break
 
-    def fetch_all(self, results_per_page: int = 500, max_pages: int = 400) -> Iterable[Job]:
-        """Every open announcement nationwide, no keyword or place: for the archive."""
-        seen = 0
+    def _pages(self, params: dict, results_per_page: int, max_pages: int):
+        """(total reported, items) for one query, page by page."""
         total = None
         for page in range(1, max_pages + 1):
-            data = get_json(self.session, API_URL, params={"ResultsPerPage": results_per_page, "Page": page})
+            data = get_json(self.session, API_URL, params={**params, "ResultsPerPage": results_per_page, "Page": page})
             result = (data or {}).get("SearchResult") or {}
             if total is None:
-                total = to_number(result.get("SearchResultCountAll"))
-                log.info("USAJOBS reports %s open announcements nationwide", total)
+                total = to_number(result.get("SearchResultCountAll")) or 0
             items = result.get("SearchResultItems") or []
-            for item in items:
-                job = parse_item(item)
-                if job:
-                    seen += 1
-                    yield job
+            yield total, items
             if len(items) < results_per_page:
                 break
-        if total and seen < total * 0.95:
-            log.warning("USAJOBS: read %d of %d announcements; the API may cap paging", seen, int(total))
 
+    def fetch_all(self, results_per_page: int = 500, max_pages: int = 20, cap: int = 10_000) -> Iterable[Job]:
+        """Every open announcement nationwide, for the archive. The API stops paging at
+        `cap` results, so when the national total hits it, each state is read on its own too."""
+        seen: set[str] = set()
+        total = 0
+
+        def take(items):
+            for item in items:
+                job = parse_item(item)
+                if job and job.source_job_id not in seen:
+                    seen.add(job.source_job_id)
+                    yield job
+
+        for total, items in self._pages({}, results_per_page, max_pages):
+            yield from take(items)
+        log.info("USAJOBS: %d announcements reported nationwide, %d read without a filter", total, len(seen))
+        if total >= cap:
+            for name in sorted({n.title() for n in US_STATES}):
+                state_total = 0
+                for state_total, items in self._pages({"LocationName": name}, results_per_page, max_pages):
+                    yield from take(items)
+                if state_total >= cap:
+                    log.warning("USAJOBS: %s alone reports %d announcements; some may be missed", name, state_total)
+            log.info("USAJOBS: %d announcements after reading each state", len(seen))

@@ -779,7 +779,30 @@ def test_usajobs_fetch_all_pages_until_short_page(monkeypatch):
 
     monkeypatch.setattr(usajobs, "get_json", fake_get_json)
     src = usajobs.USAJobsSource("key", "me@example.com", [])
-    jobs = list(src.fetch_all(results_per_page=2))
+    jobs = list(src.fetch_all(results_per_page=2, cap=10))
     assert [j.source_job_id for j in jobs] == ["1", "2", "3"]
     assert {j.state for j in jobs} == {"TX", "NY"}
     assert all("Keyword" not in c and "LocationName" not in c for c in calls) and len(calls) == 2
+
+
+def test_usajobs_reads_each_state_when_the_national_total_hits_the_cap(monkeypatch):
+    from jobsmoat_collector.sources import usajobs
+
+    def item(i):
+        return {"MatchedObjectId": str(i), "MatchedObjectDescriptor": {
+            "PositionTitle": "Nurse", "PositionURI": f"https://usajobs.gov/job/{i}", "OrganizationName": "VA",
+            "PositionLocation": [{"CityName": "Austin, Texas", "CountrySubDivisionCode": "Texas"}]}}
+
+    calls = []
+
+    def fake_get_json(session, url, params=None):
+        calls.append(params)
+        if "LocationName" not in params:
+            return {"SearchResult": {"SearchResultCountAll": 2, "SearchResultItems": [item(1), item(2)]}}
+        extra = [item(2), item(3)] if params["LocationName"] == "Texas" else []  # 2 again: no duplicate
+        return {"SearchResult": {"SearchResultCountAll": len(extra), "SearchResultItems": extra}}
+
+    monkeypatch.setattr(usajobs, "get_json", fake_get_json)
+    jobs = list(usajobs.USAJobsSource("k", "me@example.com", []).fetch_all(results_per_page=5, cap=2))
+    assert sorted(j.source_job_id for j in jobs) == ["1", "2", "3"]
+    assert {"Texas", "New York", "California"} <= {c.get("LocationName") for c in calls}
