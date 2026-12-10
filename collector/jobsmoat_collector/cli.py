@@ -221,6 +221,26 @@ def cmd_archive_upload(args, settings: Settings) -> int:
 
 
 NATIONAL_ATS = ("greenhouse", "lever", "ashby")  # Workday rate-limits too hard for a full nationwide read
+NATIONAL_FEEDS = ("usajobs",)
+
+
+def _archive_feed(args, settings: Settings, conn, put) -> int:
+    """Nationwide government feeds: read in full, archive, never touch the jobs table."""
+    from . import archive
+
+    if args.ats == "usajobs":
+        if not (settings.usajobs_api_key and settings.usajobs_email):
+            log.warning("USAJOBS keys not set; skipping")
+            return 0
+        jobs = process(USAJobsSource(settings.usajobs_api_key, settings.usajobs_email, []).fetch_all())
+    label = f"us-{args.ats}"
+    saved = 0
+    for i in range(0, len(jobs), args.chunk):
+        saved += archive.record(conn, label, jobs[i:i + args.chunk], sink=put, write_seen=False)[0]
+    archive.write_seen_list(conn, label, (j.source_job_id for j in jobs), sink=put)
+    states = len({j.state for j in jobs if j.state})
+    log.info("%s: %d jobs seen across %d states, %d new or changed postings archived", label, len(jobs), states, saved)
+    return 0
 
 
 def cmd_archive_national(args, settings: Settings) -> int:
@@ -236,6 +256,8 @@ def cmd_archive_national(args, settings: Settings) -> int:
         log.info("No object storage yet (ARCHIVE_S3_* secrets): archive chunks wait in the database")
     conn = db.connect(settings.database_url)
     put = archive.s3_putter(cfg) if cfg else None
+    if args.ats in NATIONAL_FEEDS:
+        return _archive_feed(args, settings, conn, put)
     shard = _parse_shard(args.shard) if args.shard else None
     boards = [b for b in db.boards_for_archive(conn, args.ats) if in_shard(f"{b.ats}/{b.token}", shard)]
     if args.limit:
@@ -567,7 +589,7 @@ def main(argv=None) -> int:
     sub.add_parser("stats", help="print a health report of the jobs table").set_defaults(func=cmd_stats)
     sub.add_parser("archive-upload", help="move archived postings to object storage").set_defaults(func=cmd_archive_upload)
     nat = sub.add_parser("archive-national", help="archive every job on every known board, all states (storage only)")
-    nat.add_argument("--ats", required=True, choices=NATIONAL_ATS)
+    nat.add_argument("--ats", required=True, choices=NATIONAL_ATS + NATIONAL_FEEDS)
     nat.add_argument("--shard", help="one slice of the boards, e.g. 0/4")
     nat.add_argument("--limit", type=int, default=0, help="read at most this many boards (testing)")
     nat.add_argument("--chunk", type=int, default=5000, help="postings per archive file")

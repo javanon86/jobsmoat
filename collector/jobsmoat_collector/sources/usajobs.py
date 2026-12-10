@@ -99,3 +99,25 @@ class USAJobsSource(Source):
                         yield job
                 if len(items) < self.results_per_page:
                     break
+
+    def fetch_all(self, results_per_page: int = 500, max_pages: int = 400) -> Iterable[Job]:
+        """Every open announcement nationwide, no keyword or place: for the archive."""
+        seen = 0
+        total = None
+        for page in range(1, max_pages + 1):
+            data = get_json(self.session, API_URL, params={"ResultsPerPage": results_per_page, "Page": page})
+            result = (data or {}).get("SearchResult") or {}
+            if total is None:
+                total = to_number(result.get("SearchResultCountAll"))
+                log.info("USAJOBS reports %s open announcements nationwide", total)
+            items = result.get("SearchResultItems") or []
+            for item in items:
+                job = parse_item(item)
+                if job:
+                    seen += 1
+                    yield job
+            if len(items) < results_per_page:
+                break
+        if total and seen < total * 0.95:
+            log.warning("USAJOBS: read %d of %d announcements; the API may cap paging", seen, int(total))
+

@@ -759,3 +759,27 @@ def test_known_ids_leave_unarchived_jobs_to_be_read_again():
     assert len(known) == 3 and {j.source_job_id for j in jobs[:2]} <= known
     assert db.known_ids(conn, "statejobs", backfill=10) == frozenset(j.source_job_id for j in jobs[:2])
     conn.close()
+
+
+def test_usajobs_fetch_all_pages_until_short_page(monkeypatch):
+    from jobsmoat_collector.sources import usajobs
+
+    def item(i, state="Texas"):
+        return {"MatchedObjectId": str(i), "MatchedObjectDescriptor": {
+            "PositionTitle": f"Electrician {i}", "PositionURI": f"https://usajobs.gov/job/{i}",
+            "OrganizationName": "VA", "PositionLocationDisplay": "Austin, Texas",
+            "PositionLocation": [{"CityName": "Austin, Texas", "CountrySubDivisionCode": state}]}}
+
+    pages = {1: [item(1), item(2)], 2: [item(3, "New York")]}
+    calls = []
+
+    def fake_get_json(session, url, params=None):
+        calls.append(params)
+        return {"SearchResult": {"SearchResultCountAll": 3, "SearchResultItems": pages.get(params["Page"], [])}}
+
+    monkeypatch.setattr(usajobs, "get_json", fake_get_json)
+    src = usajobs.USAJobsSource("key", "me@example.com", [])
+    jobs = list(src.fetch_all(results_per_page=2))
+    assert [j.source_job_id for j in jobs] == ["1", "2", "3"]
+    assert {j.state for j in jobs} == {"TX", "NY"}
+    assert all("Keyword" not in c and "LocationName" not in c for c in calls) and len(calls) == 2
