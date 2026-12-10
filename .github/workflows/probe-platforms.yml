@@ -1,0 +1,31 @@
+name: Check hiring systems (one-off)
+
+# Polite one-off check: Common Crawl size, robots.txt and whether a public job list
+# answers, for hiring systems used by blue-collar employers. A few requests each.
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Space-separated platforms (empty = all)"
+        required: false
+        default: ""
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: collector/pyproject.toml
+      - run: pip install -e collector
+      - name: Probe
+        working-directory: collector
+        run: python scripts/probe_platforms.py ${{ inputs.platforms }}
+      - name: Summary
+        if: always()
+        working-directory: collector
+        run: test -f probe.md && cat probe.md >> "$GITHUB_STEP_SUMMARY" || true
