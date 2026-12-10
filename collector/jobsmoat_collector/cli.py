@@ -23,6 +23,7 @@ import json
 import logging
 from collections import Counter
 import sys
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -243,6 +244,8 @@ def cmd_archive_upload(args, settings: Settings) -> int:
 # Workday: a list-only read of one seventh of its boards each night (it rate-limits hard)
 NATIONAL_ATS = ("greenhouse", "lever", "ashby", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "workday")
 NATIONAL_FEEDS = ("usajobs",)
+RATE_LIMIT_PAUSE = 60   # seconds to wait after a 429 before the next board
+RATE_LIMIT_STOP = 10    # rate limits in one run before giving up until the next night
 
 
 def _archive_feed(args, settings: Settings, conn, put) -> int:
@@ -290,7 +293,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
     buffer: list[Job] = []
     seen: set[str] = set()
     saved = read = failed = 0
-    rate_limited = 0
+    rate_limited = limit_hits = 0
     for board in boards:
         try:
             jobs = score_all(fetch_board(client, board, ny_only=False, details=args.ats != "workday"))
@@ -300,10 +303,12 @@ def cmd_archive_national(args, settings: Settings) -> int:
             db.record_board_check(conn, board, None, 0, None, f"blocked: {exc}"[:500])
             if "429" in str(exc) or "unavailable" in str(exc):
                 rate_limited += 1
-                if args.ats == "workday" or rate_limited >= 3:
+                limit_hits += 1
+                if rate_limited >= 3 or limit_hits >= RATE_LIMIT_STOP:
                     log.warning("%s is rate limiting us; stopping this run (%d boards left)", args.ats,
                                 len(boards) - read - failed)
                     break
+                time.sleep(RATE_LIMIT_PAUSE)  # asked to slow down: wait a minute before the next board
             continue
         except Exception as exc:  # one bad board must not stop the rest
             failed += 1

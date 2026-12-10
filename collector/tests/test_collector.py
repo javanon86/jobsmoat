@@ -926,7 +926,7 @@ def test_board_ids_for_new_systems():
     assert t("bamboohr", "https://documentation.bamboohr.com/careers") is None
 
 
-def test_nationwide_workday_is_list_only_and_stops_at_a_rate_limit(monkeypatch):
+def test_nationwide_workday_is_list_only_and_stops_when_rate_limited(monkeypatch):
     import argparse
     import os
 
@@ -953,10 +953,12 @@ def test_nationwide_workday_is_list_only_and_stops_at_a_rate_limit(monkeypatch):
 
     monkeypatch.setattr(ats_boards, "fetch_board", fake_fetch)
     monkeypatch.setattr(archive, "storage_from_env", lambda: None)
+    monkeypatch.setattr(cli, "RATE_LIMIT_STOP", 1)
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
     monkeypatch.setenv("DATABASE_URL", url)
     args = argparse.Namespace(ats="workday", shard="0/1", limit=0, chunk=100)
     assert cli.cmd_archive_national(args, Settings()) == 0
-    assert len(calls) == 2  # stopped at the first rate limit
+    assert len(calls) == 2  # stopped once the rate-limit budget was used
     rows = dict(conn.execute("select board_token, total_jobs from employer_boards where checked_at is not null").fetchall())
     assert rows[calls[0]] == 1 and rows[calls[1]] == 0
     assert conn.execute("select enabled from employer_boards where board_token = %s", (calls[0],)).fetchone()[0]
