@@ -225,17 +225,17 @@ NATIONAL_ATS = ("greenhouse", "lever", "ashby")  # Workday rate-limits too hard 
 
 def cmd_archive_national(args, settings: Settings) -> int:
     """Archive every job on every known board, in every state. Website stays New York only:
-    nothing here touches the jobs table. Needs object storage; chunks go straight there."""
+    nothing here touches the jobs table. Chunks go straight to object storage when it is set
+    up; until then they wait in the database and `archive-upload` moves them later."""
     from . import archive
     from .discovery import in_shard
     from .sources.ats_boards import BoardBlocked, BoardClient, fetch_board
 
     cfg = archive.storage_from_env()
     if not cfg:
-        log.warning("Nationwide archive needs object storage (ARCHIVE_S3_* secrets); skipping")
-        return 0
+        log.info("No object storage yet (ARCHIVE_S3_* secrets): archive chunks wait in the database")
     conn = db.connect(settings.database_url)
-    put = archive.s3_putter(cfg)
+    put = archive.s3_putter(cfg) if cfg else None
     shard = _parse_shard(args.shard) if args.shard else None
     boards = [b for b in db.boards_for_archive(conn, args.ats) if in_shard(f"{b.ats}/{b.token}", shard)]
     if args.limit:

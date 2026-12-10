@@ -727,6 +727,16 @@ def test_nationwide_archive_goes_straight_to_storage_and_never_touches_jobs(monk
     uploaded.clear()  # second day, nothing changed: only the seen list
     assert cli.cmd_archive_national(args, Settings()) == 0
     assert [p for p in uploaded if "/postings/" in p] == []
+
+    # without object storage the chunks wait in the database for archive-upload
+    monkeypatch.setattr(archive, "storage_from_env", lambda: None)
+    conn.execute("truncate posting_hashes")
+    conn.commit()
+    before = conn.execute("select max(id) from archive_chunks").fetchone()[0]
+    assert cli.cmd_archive_national(args, Settings()) == 0
+    waiting = conn.execute("select kind, rows from archive_chunks where id > %s and data is not null "
+                           "and uploaded_at is null order by id", (before,)).fetchall()
+    assert waiting == [("postings", 3), ("seen", 3)]
     conn.close()
 
 

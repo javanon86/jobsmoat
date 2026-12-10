@@ -2,7 +2,8 @@ name: Archive every job nationwide (daily)
 
 # Reads every known Greenhouse, Lever and Ashby board, in every state, and saves new or
 # changed postings to the archive in object storage. The website stays New York only:
-# this never touches the jobs table. Does nothing until the ARCHIVE_S3_* secrets exist.
+# this never touches the jobs table. Until the ARCHIVE_S3_* secrets exist, chunks wait in the
+# database and the daily archive-upload step moves them once storage is set up.
 
 on:
   schedule:
