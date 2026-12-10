@@ -806,3 +806,32 @@ def test_usajobs_reads_each_state_when_the_national_total_hits_the_cap(monkeypat
     jobs = list(usajobs.USAJobsSource("k", "me@example.com", []).fetch_all(results_per_page=5, cap=2))
     assert sorted(j.source_job_id for j in jobs) == ["1", "2", "3"]
     assert {"Texas", "New York", "California"} <= {c.get("LocationName") for c in calls}
+
+
+def test_email_alerts_read_opened_messages_and_count_alerts(monkeypatch, caplog):
+    import logging
+
+    from jobsmoat_collector.sources import email_alerts
+
+    alert = (b"From: Indeed <alert@indeed.com>\r\nSubject: 5 new jobs\r\nContent-Type: text/html\r\n\r\n"
+             b'<a href="https://www.indeed.com/viewjob?jk=abcdef1234567890">Electrician</a><br>Acme - Albany, NY')
+    other = b"From: Friend <a@example.com>\r\nSubject: hi\r\n\r\nhello"
+
+    class FakeIMAP:
+        def __init__(self, host):
+            self.stored = []
+        def login(self, u, p): pass
+        def select(self, f): pass
+        def search(self, charset, *criteria):
+            assert "UNSEEN" not in criteria
+            return "OK", [b"1 2"]
+        def fetch(self, i, what):
+            return "OK", [(b"x", alert if i == b"1" else other)]
+        def store(self, *a): self.stored.append(a)
+        def logout(self): pass
+
+    monkeypatch.setattr(email_alerts.imaplib, "IMAP4_SSL", FakeIMAP)
+    with caplog.at_level(logging.INFO):
+        jobs = list(email_alerts.EmailAlertsSource("h", "u", "p").fetch())
+    assert [j.title for j in jobs] == ["Electrician"]
+    assert "job alerts: indeed 1" in caplog.text

@@ -261,7 +261,7 @@ class EmailAlertsSource(Source):
     name = "email_alerts"
 
     def __init__(self, host: str, user: str, password: str, folder: str = "INBOX",
-                 lookback_days: int = 7, mark_seen: bool = True):
+                 lookback_days: int = 3, mark_seen: bool = False):
         self.host = host
         self.user = user
         self.password = password
@@ -275,23 +275,31 @@ class EmailAlertsSource(Source):
         try:
             imap.login(self.user, self.password)
             imap.select(f'"{self.folder}"')
-            status, data = imap.search(None, "UNSEEN", "SINCE", since)
+            # Read and unread mail alike: opening an alert in Gmail must not hide it from us.
+            # Runs overlap (every 6 hours, 3 days back); re-reading an email changes nothing.
+            status, data = imap.search(None, "SINCE", since)
             if status != "OK":
                 log.warning("IMAP search failed: %s", status)
                 return
             ids = data[0].split()
-            log.info("%d unread alert emails", len(ids))
+            per_sender: dict[str, int] = {}
             for msg_id in ids:
                 status, parts = imap.fetch(msg_id, "(BODY.PEEK[])")
                 if status != "OK" or not parts or not isinstance(parts[0], tuple):
                     continue
                 msg = email.message_from_bytes(parts[0][1], policy=default_policy)
+                rule = rule_for_sender(msg.get("From", ""))
+                if not rule:
+                    continue
+                per_sender[rule.key] = per_sender.get(rule.key, 0) + 1
                 jobs = parse_email_message(msg)
-                if not jobs and rule_for_sender(msg.get("From", "")):
+                if not jobs:
                     log.warning("No jobs parsed from alert: %s | %s", msg.get("From"), msg.get("Subject"))
                 yield from jobs
                 if self.mark_seen:
                     imap.store(msg_id, "+FLAGS", "\\Seen")
+            found = ", ".join(f"{k} {v}" for k, v in sorted(per_sender.items())) or "none"
+            log.info("Inbox: %d emails in the last %d days; job alerts: %s", len(ids), self.lookback_days, found)
         finally:
             try:
                 imap.logout()
