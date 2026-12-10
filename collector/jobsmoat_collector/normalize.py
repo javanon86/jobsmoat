@@ -186,7 +186,10 @@ def parse_datetime(value) -> Optional[datetime]:
     try:
         dt = datetime.fromisoformat(text)
     except ValueError:
-        return None
+        try:
+            dt = datetime.strptime(text, "%m/%d/%Y")  # US date, e.g. iCIMS lists
+        except ValueError:
+            return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from collections import Counter
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -239,7 +240,8 @@ def cmd_archive_upload(args, settings: Settings) -> int:
     return 0
 
 
-NATIONAL_ATS = ("greenhouse", "lever", "ashby")  # Workday rate-limits too hard for a full nationwide read
+# Workday: a list-only read of one seventh of its boards each night (it rate-limits hard)
+NATIONAL_ATS = ("greenhouse", "lever", "ashby", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "workday")
 NATIONAL_FEEDS = ("usajobs",)
 
 
@@ -278,6 +280,8 @@ def cmd_archive_national(args, settings: Settings) -> int:
     if args.ats in NATIONAL_FEEDS:
         return _archive_feed(args, settings, conn, put)
     shard = _parse_shard(args.shard) if args.shard else None
+    if args.ats == "workday" and shard is None:
+        shard = (datetime.now(timezone.utc).weekday(), 7)  # each board about once a week
     boards = [b for b in db.boards_for_archive(conn, args.ats) if in_shard(f"{b.ats}/{b.token}", shard)]
     if args.limit:
         boards = boards[: args.limit]
@@ -286,18 +290,32 @@ def cmd_archive_national(args, settings: Settings) -> int:
     buffer: list[Job] = []
     seen: set[str] = set()
     saved = read = failed = 0
+    rate_limited = 0
     for board in boards:
         try:
-            jobs = score_all(fetch_board(client, board, ny_only=False))
+            jobs = score_all(fetch_board(client, board, ny_only=False, details=args.ats != "workday"))
         except BoardBlocked as exc:
             failed += 1
             log.warning("%s/%s skipped: %s", board.ats, board.token, exc)
+            db.record_board_check(conn, board, None, 0, None, f"blocked: {exc}"[:500])
+            if "429" in str(exc) or "unavailable" in str(exc):
+                rate_limited += 1
+                if args.ats == "workday" or rate_limited >= 3:
+                    log.warning("%s is rate limiting us; stopping this run (%d boards left)", args.ats,
+                                len(boards) - read - failed)
+                    break
             continue
         except Exception as exc:  # one bad board must not stop the rest
             failed += 1
             log.warning("%s/%s failed: %s", board.ats, board.token, exc)
+            db.record_board_check(conn, board, None, 0, None, f"error: {exc}"[:500])
             continue
         read += 1
+        rate_limited = 0
+        companies = Counter(j.company for j in jobs if j.company)
+        # also counts as the board's New York check, so it stays switched on or off correctly
+        db.record_board_check(conn, board, sum(1 for j in jobs if j.state == "NY"), len(jobs),
+                              companies.most_common(1)[0][0] if companies and args.ats != "workday" else None, None)
         buffer.extend(jobs)
         seen.update(j.source_job_id for j in jobs)
         if len(buffer) >= args.chunk:
@@ -581,7 +599,7 @@ def main(argv=None) -> int:
 
     sub.add_parser("init-db", help="create database tables").set_defaults(func=cmd_init_db)
     disc = sub.add_parser("discover-boards", help="find employer boards in Common Crawl (stored switched off)")
-    disc.add_argument("--ats", default="greenhouse,lever,ashby,workday")
+    disc.add_argument("--ats", default="greenhouse,lever,ashby,workday,adp,paylocity,icims,oracle,workable,bamboohr")
     disc.add_argument("--crawls", type=int, default=2, help="how many recent monthly crawls to read")
     disc.set_defaults(func=cmd_discover_boards)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")

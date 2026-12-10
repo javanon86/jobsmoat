@@ -70,7 +70,7 @@ create table if not exists employer_boards (
 -- Discovery (collector `discover-boards` / `check-boards`) adds Workday and these columns
 alter table employer_boards drop constraint if exists employer_boards_ats_check;
 alter table employer_boards add constraint employer_boards_ats_check
-    check (ats in ('greenhouse', 'lever', 'ashby', 'workday'));
+    check (ats in ('greenhouse', 'lever', 'ashby', 'workday', 'adp', 'paylocity', 'icims', 'oracle', 'workable', 'bamboohr'));
 alter table employer_boards add column if not exists ny_jobs integer;
 alter table employer_boards add column if not exists total_jobs integer;
 alter table employer_boards add column if not exists checked_at timestamptz;

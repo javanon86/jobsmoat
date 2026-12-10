@@ -12,6 +12,14 @@ on:
         description: "Only re-check boards already found (true/false)"
         required: false
         default: "false"
+      ats:
+        description: "Comma-separated hiring systems to look for (empty = all)"
+        required: false
+        default: ""
+      skip_check:
+        description: "Skip the New York check after finding boards (true/false)"
+        required: false
+        default: "false"
 
 jobs:
   harvest:
@@ -28,11 +36,11 @@ jobs:
         working-directory: collector
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python -m jobsmoat_collector discover-boards --crawls 2
+        run: python -m jobsmoat_collector discover-boards --crawls 2 ${{ github.event.inputs.ats && format('--ats {0}', github.event.inputs.ats) || '' }}
 
   check:
     needs: harvest
-    if: ${{ always() }}
+    if: ${{ always() && github.event.inputs.skip_check != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:

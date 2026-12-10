@@ -1,6 +1,8 @@
 name: Archive every job nationwide (daily)
 
-# Reads every known Greenhouse, Lever and Ashby board, in every state, and saves new or
+# Reads every known Greenhouse, Lever, Ashby, ADP, Paylocity, iCIMS, Oracle, Workable and
+# BambooHR board, a seventh of the Workday boards (job list only), and USAJOBS, in every
+# state, and saves new or
 # changed postings to the archive in object storage. The website stays New York only:
 # this never touches the jobs table. Until the ARCHIVE_S3_* secrets exist, chunks wait in the
 # database and the daily archive-upload step moves them once storage is set up.
@@ -25,7 +27,7 @@ jobs:
     timeout-minutes: 330
     strategy:
       fail-fast: false
-      max-parallel: 2   # be gentle: at most two readers on one platform at a time
+      max-parallel: 4   # different platforms in parallel; never more than two readers on one
       matrix:
         include:
           - { name: greenhouse-0, args: "--ats greenhouse --shard 0/2" }
@@ -33,6 +35,14 @@ jobs:
           - { name: ashby,        args: "--ats ashby" }
           - { name: lever,        args: "--ats lever" }
           - { name: usajobs,      args: "--ats usajobs" }
+          - { name: adp,          args: "--ats adp" }
+          - { name: paylocity,    args: "--ats paylocity" }
+          - { name: icims-0,      args: "--ats icims --shard 0/2" }
+          - { name: icims-1,      args: "--ats icims --shard 1/2" }
+          - { name: oracle,       args: "--ats oracle" }
+          - { name: workable,     args: "--ats workable" }
+          - { name: bamboohr,     args: "--ats bamboohr" }
+          - { name: workday,      args: "--ats workday" }   # list only, one seventh of boards a night
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

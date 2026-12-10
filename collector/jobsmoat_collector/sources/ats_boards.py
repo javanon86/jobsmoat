@@ -256,9 +256,10 @@ PARAMS = {
     "ashby": {"includeCompensation": "true"},
 }
 PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_ashby}
-ATS_TYPES = ("greenhouse", "lever", "ashby", "workday")
+ATS_TYPES = ("greenhouse", "lever", "ashby", "workday", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr")
 WORKDAY_PAGE = 20  # Workday's list endpoint returns at most 20 per call
 WORKDAY_MAX_JOBS = 2000  # per board per run, New York jobs only
+WORKDAY_MAX_LIST = 10000  # per board, nationwide list-only read
 
 
 def parse_board_payload(board: Board, payload) -> list[Job]:
@@ -281,13 +282,22 @@ class BoardClient:
         self.robots = Robots(self.session)
         self.pause = pause
 
-    def request(self, method: str, url: str, **kw):
+    def request(self, method: str, url: str, raw: bool = False, **kw):
         if not self.robots.readable(url):
             raise BoardBlocked(f"unavailable: robots.txt for {urlparse(url).netloc} could not be read (rate limited or down)")
         if not self.robots.allowed(url):
             raise BoardBlocked(f"robots.txt disallows {url}")
         self.robots.wait(url, self.pause)
         resp = self.session.request(method, url, timeout=40, **kw)
+        if raw:
+            if resp.status_code in (401, 403, 429):
+                raise BoardBlocked(f"{resp.status_code} from {url}")
+            if resp.status_code == 404:
+                return None
+            resp.raise_for_status()
+            if re.search(r"captcha|cf-challenge|are you a robot", resp.text[:5000], re.I):
+                raise BoardBlocked(f"challenge page from {url}")
+            return resp.text
         if resp.status_code in (401, 403, 429) or "json" not in (resp.headers.get("content-type") or ""):
             if resp.status_code == 404:
                 return None
@@ -303,12 +313,20 @@ class BoardClient:
     def post(self, url, **kw):
         return self.request("POST", url, **kw)
 
+    def get_text(self, url, **kw):
+        """An HTML page (for systems without a JSON list)."""
+        return self.request("GET", url, raw=True, **kw)
+
 
 def fetch_board(client: BoardClient, board: Board, known: frozenset = frozenset(),
-                touched: Optional[set] = None, ny_only: bool = True) -> list[Job]:
+                touched: Optional[set] = None, ny_only: bool = True, details: bool = True) -> list[Job]:
     """All jobs on one board (New York jobs only for Workday, which can be very large).
     For Workday, jobs whose id is in `known` skip the detail call and are added to
     `touched` instead, so the run still counts them as seen."""
+    from .more_boards import FETCHERS
+
+    if board.ats in FETCHERS:
+        return FETCHERS[board.ats](client, board)
     if board.ats != "workday":
         payload = client.get(URLS[board.ats].format(token=board.token), params=PARAMS[board.ats])
         return parse_board_payload(board, payload)
@@ -330,7 +348,7 @@ def fetch_board(client: BoardClient, board: Board, known: frozenset = frozenset(
 
     rows = list((first or {}).get("jobPostings") or [])
     offset = WORKDAY_PAGE
-    while offset < min(total, WORKDAY_MAX_JOBS):
+    while offset < min(total, WORKDAY_MAX_JOBS if ny_only else WORKDAY_MAX_LIST):
         page = client.post(f"{api}/jobs", json={"limit": WORKDAY_PAGE, "offset": offset, "searchText": "", "appliedFacets": applied})
         batch = (page or {}).get("jobPostings") or []
         if not batch:
@@ -345,6 +363,9 @@ def fetch_board(client: BoardClient, board: Board, known: frozenset = frozenset(
             continue
         loc = item.get("locationsText") or ""
         if ny_only and not applied and job.state != "NY" and not _NY_TEXT.search(loc + " " + item.get("externalPath", "")):
+            continue
+        if not details:  # nationwide list-only read: one request per 20 jobs
+            jobs.append(job)
             continue
         if job.source_job_id in known and job.state == "NY":
             if touched is not None:

@@ -50,6 +50,7 @@ class Job:
     description_snippet: Optional[str] = None
     # Full plain-text description: kept only in the posting archive (archive.py), never in the jobs table
     description_text: Optional[str] = None
+    department: Optional[str] = None  # the employer's own department or job class; archive only
     posted_at: Optional[datetime] = None
 
     # Filled in by the Moat scorer

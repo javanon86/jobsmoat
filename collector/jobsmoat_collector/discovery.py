@@ -36,7 +36,16 @@ PATTERNS = {
     "lever": ["jobs.lever.co/*"],
     "ashby": ["jobs.ashbyhq.com/*"],
     "workday": ["*.myworkdayjobs.com"],
+    "adp": ["workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html*"],
+    "paylocity": ["recruiting.paylocity.com/recruiting/jobs/*"],
+    "icims": ["*.icims.com/jobs/*"],
+    "oracle": ["*.oraclecloud.com/hcmUI/CandidateExperience/*"],
+    "workable": ["apply.workable.com/*"],
+    "bamboohr": ["*.bamboohr.com/careers*", "*.bamboohr.com/jobs*"],
 }
+_GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_SUBDOMAIN = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+_SKIP_SUBDOMAINS = {"www", "api", "app", "help", "support", "status", "documentation", "partners", "marketplace"}
 _TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,79}$")
 _LOCALE = re.compile(r"^[a-z]{2}(-[A-Za-z]{2})?$")
 _SKIP_SEGMENTS = {"embed", "robots.txt", "favicon.ico", "static", "assets", "api", "v0", "v1",
@@ -73,6 +82,32 @@ def token_from_url(ats: str, url: str) -> Optional[str]:
         if not site or site.lower() in _SKIP_SEGMENTS or not _TOKEN.match(site):
             return None
         return f"{tenant}/{pod}/{site}"
+    if ats == "adp":
+        cid = next((v[0] for k, v in parse_qs(u.query).items() if k.lower() == "cid"), None)
+        return cid.lower() if cid and _GUID.match(cid) else None
+    if ats == "paylocity":
+        low = [s.lower() for s in segs]
+        if len(segs) >= 4 and low[:3] == ["recruiting", "jobs", "all"] and _GUID.match(segs[3]):
+            return segs[3].lower()
+        return None
+    if ats == "icims":
+        if not host.endswith(".icims.com") or host.count(".") != 2:
+            return None
+        sub = host.split(".")[0]
+        return host if _SUBDOMAIN.match(sub) and sub not in _SKIP_SUBDOMAINS and "jobs" in [s.lower() for s in segs[:1]] else None
+    if ats == "oracle":
+        m = re.search(r"/sites/([A-Za-z0-9_]{1,40})(?:/|$)", u.path)
+        return f"{host}|{m.group(1)}" if m and host.endswith(".oraclecloud.com") and ".fa." in host else None
+    if ats == "workable":
+        tok = segs[0] if segs else None
+        if not tok or tok.lower() in _SKIP_SEGMENTS | {"j", "api", "careers"} or not _TOKEN.match(tok):
+            return None
+        return tok.lower()
+    if ats == "bamboohr":
+        if not host.endswith(".bamboohr.com") or host.count(".") != 2:
+            return None
+        sub = host.split(".")[0]
+        return sub if _SUBDOMAIN.match(sub) and sub not in _SKIP_SUBDOMAINS else None
     return None
 
 

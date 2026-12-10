@@ -207,7 +207,7 @@ def boards_for_archive(conn: psycopg.Connection, ats: str) -> list[Board]:
     """Every board known to have jobs anywhere, for the nationwide archive (not the website)."""
     rows = conn.execute(
         "select ats, board_token, company_name from employer_boards where ats = %s "
-        "and (enabled or coalesce(total_jobs, 0) > 0) order by board_token",
+        "and (enabled or coalesce(total_jobs, 0) > 0 or checked_at is null) order by board_token",
         (ats,),
     ).fetchall()
     return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]

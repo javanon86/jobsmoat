@@ -701,7 +701,7 @@ def test_nationwide_archive_goes_straight_to_storage_and_never_touches_jobs(monk
     conn.execute("update employer_boards set enabled = false, total_jobs = 0 where board_token = 'nojobs'")
     conn.commit()
 
-    def fake_fetch(client, board, known=frozenset(), touched=None, ny_only=True):
+    def fake_fetch(client, board, known=frozenset(), touched=None, ny_only=True, details=True):
         assert ny_only is False
         if board.token == "beta":
             raise ats_boards.BoardBlocked("403 from beta")
@@ -835,3 +835,129 @@ def test_email_alerts_read_opened_messages_and_count_alerts(monkeypatch, caplog)
         jobs = list(email_alerts.EmailAlertsSource("h", "u", "p").fetch())
     assert [j.title for j in jobs] == ["Electrician"]
     assert "job alerts: indeed 1" in caplog.text
+
+
+def _board(ats, token, name=None):
+    from jobsmoat_collector.sources.ats_boards import Board
+    return Board(ats=ats, token=token, company_name=name or token)
+
+
+def test_adp_requisition_parses_pay_place_and_type():
+    from jobsmoat_collector.sources.more_boards import parse_adp
+    item = {"itemID": "9201067698495_540", "requisitionTitle": "Retail Sales Associate at Loveland ",
+            "customFieldGroup": {"codeFields": [{"codeValue": "HR", "nameCode": {"codeValue": "SalaryType"}, "shortName": "Hourly"}],
+                                 "stringFields": [{"nameCode": {"codeValue": "JobClass"}, "stringValue": "Sales"}]},
+            "payGradeRange": {"minimumRate": {"amountValue": 0.0}, "maximumRate": {"amountValue": 13.0}},
+            "postDate": "2026-12-09T21:54:00",
+            "requisitionLocations": [{"address": {"cityName": "Loveland", "countrySubdivisionLevel1": {"codeValue": "OH"},
+                                                  "postalCode": "45140"}, "nameCode": {"shortName": " Loveland, OH, US"}}],
+            "workLevelCode": {"shortName": "Regular Full Time"}}
+    job = parse_adp(item, _board("adp", "b2392ef7-b3a9-4810-a630-21c1c5264f12"))
+    assert (job.title, job.city, job.state, job.country) == ("Retail Sales Associate at Loveland", "Loveland", "OH", "US")
+    assert (job.salary_min, job.salary_max, job.salary_period) == (None, 13.0, "hour")
+    assert job.employment_type == "full_time" and job.department == "Sales"
+    assert job.source_job_id == "b2392ef7-b3a9-4810-a630-21c1c5264f12:9201067698495_540"
+    assert "jobId=9201067698495_540" in job.url and job.posted_at.year == 2026
+
+
+def test_paylocity_page_data_and_company_from_title():
+    from jobsmoat_collector.sources.more_boards import parse_paylocity_page
+    page = ('<meta property="og:title" content="PCRK Group - Job Opportunities" />\n<script>\n'
+            'window.pageData = {"Jobs":[{"JobId":4724394,"JobTitle":"Floating General Manager","LocationName":"HEADQUARTERS",'
+            '"PublishedDate":"2026-12-09T20:00:36-06:00","Description":"","IsRemote":false,"HiringDepartment":null,'
+            '"JobLocation":{"City":null,"State":"MD","Country":"USA"}},'
+            '{"JobId":3374670,"JobTitle":"Front Desk Sales Associate","PublishedDate":"2026-12-09T18:24:54-06:00",'
+            '"IsRemote":true,"JobLocation":{"City":"Strongsville","State":"OH","Country":"USA"}}]};\n</script>')
+    jobs = parse_paylocity_page(page, _board("paylocity", "82c2cc31-fe87-4023-ac2b-e0967073cc6b"))
+    assert [(j.title, j.city, j.state, j.country, j.company) for j in jobs] == [
+        ("Floating General Manager", None, "MD", "US", "PCRK Group"),
+        ("Front Desk Sales Associate", "Strongsville", "OH", "US", "PCRK Group")]
+    assert jobs[1].workplace_type == "remote" and jobs[0].url.endswith("/Jobs/Details/4724394")
+
+
+def test_icims_list_rows():
+    from jobsmoat_collector.sources.more_boards import parse_icims_page
+    page = """<div class="iCIMS_JobListingRow row"><div class="col-xs-12 title">
+      <a href="https://careers-allwayscaring.icims.com/jobs/12345/caregiver/job?in_iframe=1"><span>Title</span><h3>Caregiver</h3></a></div>
+      <div class="col-xs-6 header left"><span>Location</span><span>US-OH-Columbus</span></div>
+      <div class="col-xs-6 header right"><span>Posted Date</span><span>12/8/2026</span></div></div>
+      <div class="iCIMS_JobListingRow row"><a href="/jobs/12346/home-health-aide/job">Home Health Aide</a>
+      <span>US-PA-Pittsburgh</span></div>"""
+    jobs = parse_icims_page(page, _board("icims", "careers-allwayscaring.icims.com"))
+    assert [(j.title, j.city, j.state) for j in jobs] == [("Caregiver", "Columbus", "OH"), ("Home Health Aide", "Pittsburgh", "PA")]
+    assert jobs[0].company == "allwayscaring" and jobs[0].posted_at.day == 8
+    assert jobs[1].url == "https://careers-allwayscaring.icims.com/jobs/12346/job"
+
+
+def test_oracle_workable_bamboohr():
+    from jobsmoat_collector.sources.more_boards import parse_bamboohr, parse_oracle, parse_workable
+    o = parse_oracle({"Id": "AUR_XYNN8", "Title": "Electrician", "PostedDate": "2026-12-08", "PrimaryLocationCountry": "US",
+                      "PrimaryLocation": "Houston, Texas, United States", "ShortDescriptionStr": "Wire plants.",
+                      "WorkplaceType": ""}, _board("oracle", "emit.fa.ca3.oraclecloud.com|CX_2001"),
+                     "emit.fa.ca3.oraclecloud.com", "CX_2001")
+    assert (o.city, o.state, o.country) == ("Houston", "TX", "US") and o.url.endswith("/sites/CX_2001/job/AUR_XYNN8")
+    w = parse_workable({"name": "CSN Collision", "jobs": [{
+        "title": "A-Level Auto Body Technician", "shortcode": "0400DC5264", "employment_type": "Full-time",
+        "telecommuting": False, "department": "CSN USA Shops", "url": "https://apply.workable.com/j/0400DC5264",
+        "published_on": "2026-02-04", "country": "United States", "city": "Rosemount", "state": "Minnesota",
+        "description": "<p>Repair vehicles.</p>"}]}, _board("workable", "csncollision"))
+    assert [(j.company, j.city, j.state, j.country, j.employment_type) for j in w] == [
+        ("CSN Collision", "Rosemount", "MN", "US", "full_time")]
+    assert w[0].description_text == "Repair vehicles."
+    b = parse_bamboohr({"result": [{"id": "27", "jobOpeningName": "Plumber", "departmentLabel": "Field",
+                                    "employmentStatusLabel": "Full-Time", "location": {"city": "Austin", "state": "Texas"},
+                                    "atsLocation": {"country": None, "state": None, "city": None}, "isRemote": None}]},
+                       _board("bamboohr", "acme"))
+    assert [(j.title, j.city, j.state, j.country, j.url) for j in b] == [
+        ("Plumber", "Austin", "TX", "US", "https://acme.bamboohr.com/careers/27")]
+
+
+def test_board_ids_for_new_systems():
+    from jobsmoat_collector.discovery import token_from_url as t
+    assert t("adp", "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=B2392EF7-B3A9-4810-A630-21C1C5264F12&ccId=1") == "b2392ef7-b3a9-4810-a630-21c1c5264f12"
+    assert t("paylocity", "https://recruiting.paylocity.com/recruiting/jobs/All/82c2cc31-fe87-4023-ac2b-e0967073cc6b/PCRK") == "82c2cc31-fe87-4023-ac2b-e0967073cc6b"
+    assert t("paylocity", "https://recruiting.paylocity.com/recruiting/jobs/Details/123") is None
+    assert t("icims", "https://careers-acme.icims.com/jobs/123/x/job") == "careers-acme.icims.com"
+    assert t("icims", "https://www.icims.com/jobs/1") is None
+    assert t("oracle", "https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/9") == "eeho.fa.us2.oraclecloud.com|CX_1"
+    assert t("workable", "https://apply.workable.com/csncollision/j/ABC/") == "csncollision"
+    assert t("workable", "https://apply.workable.com/j/ABC") is None
+    assert t("bamboohr", "https://acme.bamboohr.com/careers/12") == "acme"
+    assert t("bamboohr", "https://documentation.bamboohr.com/careers") is None
+
+
+def test_nationwide_workday_is_list_only_and_stops_at_a_rate_limit(monkeypatch):
+    import argparse
+    import os
+
+    from jobsmoat_collector import archive, cli, db
+    from jobsmoat_collector.config import Settings
+    from jobsmoat_collector.sources import ats_boards
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    conn = db.connect(url)
+    conn.execute("drop table if exists jobs, employer_boards, posting_hashes, archive_chunks cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    db.add_board_candidates(conn, "workday", {f"t{i}/wd1/Careers": 1 for i in range(5)})
+    calls = []
+
+    def fake_fetch(client, board, known=frozenset(), touched=None, ny_only=True, details=True):
+        assert details is False and ny_only is False
+        calls.append(board.token)
+        if len(calls) == 2:
+            raise ats_boards.BoardBlocked("429 from workday")
+        return [Job(source="workday", source_job_id=f"{board.token}:1", title="Nurse", url="https://x",
+                    location_text="Albany, NY")]
+
+    monkeypatch.setattr(ats_boards, "fetch_board", fake_fetch)
+    monkeypatch.setattr(archive, "storage_from_env", lambda: None)
+    monkeypatch.setenv("DATABASE_URL", url)
+    args = argparse.Namespace(ats="workday", shard="0/1", limit=0, chunk=100)
+    assert cli.cmd_archive_national(args, Settings()) == 0
+    assert len(calls) == 2  # stopped at the first rate limit
+    rows = dict(conn.execute("select board_token, total_jobs from employer_boards where checked_at is not null").fetchall())
+    assert rows[calls[0]] == 1 and rows[calls[1]] == 0
+    assert conn.execute("select enabled from employer_boards where board_token = %s", (calls[0],)).fetchone()[0]
+    conn.close()
