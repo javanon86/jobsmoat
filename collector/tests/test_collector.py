@@ -896,6 +896,7 @@ def test_oracle_workable_bamboohr():
                       "WorkplaceType": ""}, _board("oracle", "emit.fa.ca3.oraclecloud.com|CX_2001"),
                      "emit.fa.ca3.oraclecloud.com", "CX_2001")
     assert (o.city, o.state, o.country) == ("Houston", "TX", "US") and o.url.endswith("/sites/CX_2001/job/AUR_XYNN8")
+    assert o.source_job_id == "emit.fa.ca3.oraclecloud.com:AUR_XYNN8"  # same requisition on another site: same id
     w = parse_workable({"name": "CSN Collision", "jobs": [{
         "title": "A-Level Auto Body Technician", "shortcode": "0400DC5264", "employment_type": "Full-time",
         "telecommuting": False, "department": "CSN USA Shops", "url": "https://apply.workable.com/j/0400DC5264",

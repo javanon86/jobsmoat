@@ -47,10 +47,10 @@ def _country(value: Optional[str]) -> Optional[str]:
     return _COUNTRIES.get(v.lower(), v.upper() if len(v) == 2 else (v or None))
 
 
-def _job(board, job_id, title, url, **kw) -> Optional[Job]:
+def _job(board, job_id, title, url, id_prefix: Optional[str] = None, **kw) -> Optional[Job]:
     if not job_id or not title or not url:
         return None
-    return Job(source=board.ats, source_job_id=f"{board.token}:{job_id}", title=clean_text(title), url=url,
+    return Job(source=board.ats, source_job_id=f"{id_prefix or board.token}:{job_id}", title=clean_text(title), url=url,
                company=kw.pop("company", None) or board.company_name, **kw)
 
 
@@ -199,8 +199,10 @@ def parse_oracle(r: dict, board, host: str, site: str) -> Optional[Job]:
     city = parts[0] if len(parts) >= 3 else None
     state = _state(parts[-2]) if len(parts) >= 2 else None
     workplace = (r.get("WorkplaceType") or r.get("WorkplaceTypeCode") or "").lower()
+    # One Oracle tenant often has several career sites listing the same requisitions:
+    # the id is per host, so a requisition counts once however many sites show it.
     return _job(board, r.get("Id"), r.get("Title"),
-                f"https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{r.get('Id')}",
+                f"https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{r.get('Id')}", id_prefix=host,
                 company=clean_text(r.get("LegalEmployer") or r.get("BusinessUnit")) or None,
                 location_text=place, city=city, state=state, country=_country(r.get("PrimaryLocationCountry")),
                 workplace_type="remote" if "remote" in workplace else ("hybrid" if "hybrid" in workplace else None),

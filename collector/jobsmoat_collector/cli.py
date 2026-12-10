@@ -317,6 +317,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
             continue
         read += 1
         rate_limited = 0
+        jobs = [j for j in jobs if j.source_job_id not in seen]  # same posting on two boards: once
         companies = Counter(j.company for j in jobs if j.company)
         # also counts as the board's New York check, so it stays switched on or off correctly
         db.record_board_check(conn, board, sum(1 for j in jobs if j.state == "NY"), len(jobs),
