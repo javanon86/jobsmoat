@@ -9,6 +9,10 @@ on:
         description: "Space-separated platforms (empty = all)"
         required: false
         default: ""
+      script:
+        description: "probe_platforms.py or capture_samples.py"
+        required: false
+        default: "probe_platforms.py"
 
 jobs:
   probe:
@@ -24,7 +28,7 @@ jobs:
       - run: pip install -e collector
       - name: Probe
         working-directory: collector
-        run: python scripts/probe_platforms.py ${{ inputs.platforms }}
+        run: python scripts/${{ inputs.script || 'probe_platforms.py' }} ${{ inputs.platforms }}
       - name: Summary
         if: always()
         working-directory: collector
