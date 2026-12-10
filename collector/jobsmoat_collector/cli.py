@@ -358,10 +358,10 @@ def cmd_discover_boards(args, settings: Settings) -> int:
         log.error("DATABASE_URL is not set")
         return 2
     ats_list = [a.strip() for a in args.ats.split(",")]
-    found = harvest(ats_list, crawls=args.crawls)
     with db.connect(settings.database_url) as conn:
-        for ats, counts in found.items():
+        def store(ats, counts):
             log.info("%s: %d boards found, stored %d", ats, len(counts), db.add_board_candidates(conn, ats, dict(counts)))
+        harvest(ats_list, crawls=args.crawls, on_found=store)
     return 0
 
 

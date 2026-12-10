@@ -155,8 +155,11 @@ class CommonCrawl:
                     continue
 
 
-def harvest(ats_list: Iterable[str], crawls: int = 2, cc: Optional[CommonCrawl] = None) -> dict[str, Counter]:
-    """Board IDs per hiring system, with how many captured pages mention each."""
+def harvest(ats_list: Iterable[str], crawls: int = 2, cc: Optional[CommonCrawl] = None,
+            on_found=None) -> dict[str, Counter]:
+    """Board IDs per hiring system, with how many captured pages mention each.
+    `on_found(ats, counter)` runs after each system in each crawl, so a slow or cut-off
+    run keeps what it has found so far."""
     cc = cc or CommonCrawl()
     found: dict[str, Counter] = {}
     for crawl in cc.latest_crawls(crawls):
@@ -168,6 +171,8 @@ def harvest(ats_list: Iterable[str], crawls: int = 2, cc: Optional[CommonCrawl] 
                     if tok:
                         counter[tok] += 1
             log.info("%s after %s: %d boards", ats, crawl, len(counter))
+            if on_found and counter:
+                on_found(ats, counter)
     return found
 
 
