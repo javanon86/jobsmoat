@@ -436,7 +436,7 @@ def cmd_load_index(args, settings: Settings) -> int:
 
 
 STATS_QUERIES = {
-    "Database size (Supabase free plan holds 500 MB)": """select pg_size_pretty(pg_database_size(current_database())),
+    "Database size (Supabase Pro includes 8 GB)": """select pg_size_pretty(pg_database_size(current_database())),
                        (select count(*) from jobs) as all_jobs, (select count(*) from jobs where is_active) as live_jobs""",
     "Posting archive (chunks / postings / MB waiting in the database / MB uploaded)": """select count(*),
                        coalesce(sum(rows) filter (where kind = 'postings'), 0),
