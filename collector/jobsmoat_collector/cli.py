@@ -297,6 +297,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
     seen: set[str] = set()
     touched: set[str] = set()  # careersite: known job pages not read again tonight
     known = db.archived_ids(conn, args.ats) if args.ats == "careersite" else frozenset()
+    conn.commit()  # no open transaction while boards are read
     saved = read = failed = 0
     rate_limited = limit_hits = 0
     for board in boards:
@@ -401,6 +402,7 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
                 log.info("Time is up; the rest waits for tomorrow")
                 break
             before = db.count_boards(conn, ats)
+            conn.commit()  # no open transaction during the long search (it would block schema changes)
             counter, finished = harvest_one(cc, crawl, ats, deadline)
             if counter:
                 db.add_board_candidates(conn, ats, dict(counter))
@@ -452,7 +454,9 @@ def cmd_find_company_boards(args, settings: Settings, client=None, session=None)
                 log.warning("Could not load the %s list: %s", name, exc)
         skip: set = set()
         shard = _parse_shard(args.shard) if getattr(args, "shard", None) else None
-        for seed in db.seeds_to_check(conn, args.limit, shard=shard):
+        todo = db.seeds_to_check(conn, args.limit, shard=shard)
+        conn.commit()
+        for seed in todo:
             if time.monotonic() > deadline:
                 log.info("Time is up; the rest waits for tomorrow")
                 break

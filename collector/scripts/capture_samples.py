@@ -95,8 +95,11 @@ def bamboohr_html():
 
 
 def smartrecruiters():
-    get("https://api.smartrecruiters.com/v1/companies/BoschGroup/postings?limit=2")
-    get("https://api.smartrecruiters.com/v1/companies/zzznotacompanyjobsmoat/postings?limit=1")
+    for host in ("api.smartrecruiters.com", "jobs.smartrecruiters.com", "careers.smartrecruiters.com"):
+        r = S.get(f"https://{host}/robots.txt", timeout=30)
+        print(f"\n===== ROBOTS {host} {r.status_code}\n{r.text[:3000]}\n===== end")
+    get("https://careers.smartrecruiters.com/BoschGroup", "text/html")
+    get("https://jobs.smartrecruiters.com/BoschGroup", "text/html")
 
 
 def workday():
