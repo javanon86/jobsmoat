@@ -395,25 +395,27 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
             log.info("Marked %s as already searched", crawls[:args.mark_latest_done])
             return 0
         done = db.crawls_done(conn)
-        todo = [(c, a) for c in crawls for a in ats_list if (c, a) not in done]
-        log.info("%d crawl/system pairs left to search", len(todo))
-        for crawl, ats in todo:
-            if time.monotonic() > deadline:
-                log.info("Time is up; the rest waits for tomorrow")
-                break
-            before = db.count_boards(conn, ats)
-            conn.commit()  # no open transaction during the long search (it would block schema changes)
-            counter, finished = harvest_one(cc, crawl, ats, deadline)
+    todo = [(c, a) for c in crawls for a in ats_list if (c, a) not in done]
+    log.info("%d crawl/system pairs left to search", len(todo))
+    for crawl, ats in todo:
+        if time.monotonic() > deadline:
+            log.info("Time is up; the rest waits for tomorrow")
+            break
+        # the search can take an hour: no database connection is held open meanwhile
+        counter, finished = harvest_one(cc, crawl, ats, deadline)
+        with db.connect(settings.database_url) as conn:
+            new = 0
             if counter:
+                before = db.count_boards(conn, ats)
                 db.add_board_candidates(conn, ats, dict(counter))
-            new = db.count_boards(conn, ats) - before
+                new = db.count_boards(conn, ats) - before
             if finished:
                 db.mark_crawl_done(conn, crawl, ats, len(counter), new)
                 totals["searched"] += 1
-            totals["boards_seen"] += len(counter)
-            totals["new_boards"] += new
-            log.info("%s %s: %d boards seen, %d new%s", crawl, ats, len(counter), new,
-                     "" if finished else " (stopped early; searched again tomorrow)")
+        totals["boards_seen"] += len(counter)
+        totals["new_boards"] += new
+        log.info("%s %s: %d boards seen, %d new%s", crawl, ats, len(counter), new,
+                 "" if finished else " (stopped early; searched again tomorrow)")
     log.info("discover-more summary: %s", totals)
     return 0
 
