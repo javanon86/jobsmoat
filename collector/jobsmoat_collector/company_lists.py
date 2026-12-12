@@ -219,7 +219,7 @@ def download_form5500(session, year: int) -> list[dict]:
     rows: list[dict] = []
     for template in FORM5500_URLS:
         url = template.format(year=year)
-        resp = session.get(url, timeout=900, headers={"Accept": "application/zip"})
+        resp = session.get(url, timeout=900, headers={"Accept": "*/*"})
         if resp.status_code != 200 or not resp.content.startswith(b"PK"):
             log.warning("Form 5500: %s answered %s", url, resp.status_code)
             continue
