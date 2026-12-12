@@ -457,7 +457,12 @@ def cmd_find_company_boards(args, settings: Settings, client=None, session=None)
                 result = f"found {len(found)}" if found else "none"
             except Exception as exc:
                 found, result = [], f"error: {type(exc).__name__}"
-            new = db.record_seed(conn, seed, found, result)
+            try:
+                new = db.record_seed(conn, seed, found, result)
+            except Exception as exc:  # e.g. a lock held by a schema change: skip this company today
+                conn.rollback()
+                log.warning("%s: could not store (%s); checked again tomorrow", seed["name"], type(exc).__name__)
+                continue
             totals["companies"] += 1
             totals["with_board"] += bool(found)
             totals["boards"] += len(found)
