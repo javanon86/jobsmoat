@@ -53,10 +53,11 @@ ATS_HOSTS = {
     "oracle": lambda h: h.endswith(".oraclecloud.com"),
     "workable": lambda h: h == "apply.workable.com",
     "bamboohr": lambda h: h.endswith(".bamboohr.com"),
+    "smartrecruiters": lambda h: h in ("jobs.smartrecruiters.com", "careers.smartrecruiters.com"),
 }
 _LINK = re.compile(r"""(?:href|src|data-src|action)\s*=\s*["']([^"'<>\s]+)["']""", re.I)
 _BARE = re.compile(r"""https?://[A-Za-z0-9.\-]+\.(?:greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|"""
-                   r"""adp\.com|paylocity\.com|icims\.com|oraclecloud\.com|workable\.com|bamboohr\.com)"""
+                   r"""adp\.com|paylocity\.com|icims\.com|oraclecloud\.com|workable\.com|bamboohr\.com|smartrecruiters\.com)"""
                    r"""[^"'<>\s\\]*""", re.I)
 _CAREERS_WORDS = re.compile(r"career|jobs|join[-_ ]?(?:us|our)|work[-_ ](?:with|for)[-_ ]us|opportunit|hiring", re.I)
 _SUFFIXES = {"inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "llc", "lp", "plc",
@@ -153,22 +154,31 @@ def careers_links(html: str, page_url: str, limit: int = 2) -> list[str]:
 
 
 def scan_website(client, website: str) -> set[tuple[str, str]]:
-    """Job boards linked from a company's home page or, failing that, its careers pages."""
+    """Job boards linked from a company's home page or, failing that, its careers pages.
+    A careers page on the company's own site whose job pages carry JobPosting markup is
+    itself a board ('careersite', token = that page's URL)."""
+    from .sources.career_sites import has_job_markup
+
     html = client.get_text(website, headers={"Accept": "text/html"})
     if not html:
         return set()
     found = boards_in_page(html, website)
     if found:
         return found
+    pages = []
     for url in careers_links(html, website):
         try:
             page = client.get_text(url, headers={"Accept": "text/html"})
         except BoardBlocked:
             continue
         if page:
+            pages.append((url, page))
             found |= boards_in_page(page, url)
             if found:
-                break
+                return found
+    for url, page in pages:
+        if has_job_markup(client, url, page):
+            return {("careersite", url)}
     return found
 
 
@@ -203,6 +213,7 @@ GUESS_URLS = {
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}",
     "workable": "https://apply.workable.com/api/v1/widget/accounts/{slug}",
     "bamboohr": "https://{slug}.bamboohr.com/careers/list",
+    "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1",
 }
 
 
@@ -238,6 +249,11 @@ def guess_boards(client, name: str, skip: set) -> list[tuple[str, str, str]]:
                 if not (data.get("jobs") if isinstance(data, dict) else None):
                     continue
                 how = "name_guess"
+            elif ats == "smartrecruiters":
+                if not isinstance(data, dict) or not int(data.get("totalFound") or 0):
+                    continue
+                first = (data.get("content") or [{}])[0]
+                how = "name_match" if _same_name((first.get("company") or {}).get("name") or "", name) else "name_guess"
             elif ats == "workable":
                 if not isinstance(data, dict) or not (data.get("jobs") or data.get("name")):
                     continue

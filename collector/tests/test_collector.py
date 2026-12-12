@@ -1157,3 +1157,87 @@ def test_form5500_employers_and_coverage_in_database():
     got = conn.execute(sql).fetchall()
     assert [(r[0], r[1], r[2]) for r in got] == [("1 1-19", 1, 0), ("4 500-4,999", 1, 1)]
     conn.close()
+
+
+def test_career_site_job_markup_and_smartrecruiters():
+    from datetime import datetime, timezone
+    from jobsmoat_collector.sources.ats_boards import Board
+    from jobsmoat_collector.sources.career_sites import (clean_url, fetch_careersite, job_links, jobpostings_in,
+                                                         looks_like_job_page, parse_smartrecruiters, _due)
+
+    job_page = """<html><script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+      {"@type":"Organization","name":"Acme"},
+      {"@type":"JobPosting","title":"Warehouse Associate","datePosted":"2026-12-01",
+       "hiringOrganization":{"@type":"Organization","name":"Acme Logistics"},
+       "jobLocation":{"@type":"Place","address":{"addressLocality":"Albany","addressRegion":"NY","addressCountry":"US"}},
+       "employmentType":"FULL_TIME","baseSalary":{"currency":"USD","value":{"minValue":19,"maxValue":22,"unitText":"HOUR"}},
+       "description":"<p>Load trucks.</p>"}]}</script></html>"""
+    careers = """<a href="/careers/jobs/12345-warehouse-associate?utm_source=x">Warehouse</a>
+      <a href="/careers/jobs/67890-driver">Driver</a><a href="/about">About</a>
+      <a href="https://other.com/jobs/55555">Elsewhere</a>"""
+    assert len(jobpostings_in(job_page)) == 1
+    assert looks_like_job_page("https://acme.com/careers/jobs/12345-warehouse-associate")
+    assert not looks_like_job_page("https://acme.com/careers")
+    links = job_links(careers, "https://www.acme.com/careers")
+    assert [clean_url(u) for u in links] == ["https://www.acme.com/careers/jobs/12345-warehouse-associate",
+                                             "https://www.acme.com/careers/jobs/67890-driver"]
+
+    class FakeRobots:
+        def _parser(self, host, scheme="https"):
+            return None
+
+    class FakeClient:
+        robots = FakeRobots()
+
+        def __init__(self):
+            self.read = []
+
+        def get_text(self, url, **kw):
+            self.read.append(url)
+            return careers if url.endswith("/careers") else job_page
+
+    board = Board(ats="careersite", token="https://www.acme.com/careers", company_name="acme.com")
+    client = FakeClient()
+    jobs = fetch_careersite(client, board)
+    assert len(jobs) == 2
+    j = jobs[0]
+    assert (j.title, j.company, j.city, j.state, j.salary_min, j.salary_max, j.salary_period, j.employment_type) == \
+        ("Warehouse Associate", "Acme Logistics", "Albany", "NY", 19, 22, "hour", "full_time")
+    assert j.source == "careersite" and j.source_job_id == "https://www.acme.com/careers/jobs/12345-warehouse-associate"
+    assert "Load trucks" in j.description_text
+    # known pages are not read again unless due for the weekly re-read
+    day = datetime(2026, 12, 12, tzinfo=timezone.utc)
+    known = frozenset(clean_url(u) for u in links)
+    touched: set = set()
+    client = FakeClient()
+    jobs = fetch_careersite(client, board, known, touched, today=day)
+    due = {k for k in known if _due(k, day)}
+    assert {j.source_job_id for j in jobs} == due and touched == known - due
+
+    sr = parse_smartrecruiters({"id": "744000", "name": "Line Cook", "releasedDate": "2026-12-01T10:00:00.000Z",
+                                "company": {"identifier": "AcmeFoods", "name": "Acme Foods"},
+                                "location": {"city": "Buffalo", "region": "NY", "country": "us", "remote": False},
+                                "typeOfEmployment": {"label": "Part-time"}, "department": {"label": "Kitchen"}},
+                               Board(ats="smartrecruiters", token="AcmeFoods", company_name="AcmeFoods"))
+    assert (sr.source_job_id, sr.company, sr.state, sr.country, sr.employment_type, sr.url) == \
+        ("AcmeFoods:744000", "Acme Foods", "NY", "US", "part_time", "https://jobs.smartrecruiters.com/AcmeFoods/744000")
+
+
+def test_company_site_with_job_markup_becomes_a_careersite_board():
+    from jobsmoat_collector.discovery import token_from_url
+    from jobsmoat_collector.seeds import boards_in_page, scan_website
+
+    assert token_from_url("smartrecruiters", "https://jobs.smartrecruiters.com/AcmeFoods/744000-line-cook") == "AcmeFoods"
+    assert boards_in_page('<a href="https://careers.smartrecruiters.com/AcmeFoods">Jobs</a>', "https://acme.com/") == \
+        {("smartrecruiters", "AcmeFoods")}
+    pages = {
+        "https://acme.com/": '<a href="/careers">Careers</a>',
+        "https://acme.com/careers": '<a href="/careers/job/4411">Cook</a>',
+        "https://acme.com/careers/job/4411": '<script type="application/ld+json">{"@type":"JobPosting","title":"Cook"}</script>',
+    }
+
+    class FakeClient:
+        def get_text(self, url, **kw):
+            return pages.get(url)
+
+    assert scan_website(FakeClient(), "https://acme.com/") == {("careersite", "https://acme.com/careers")}

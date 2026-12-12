@@ -1,7 +1,8 @@
 name: Archive every job nationwide (daily)
 
 # Reads every known Greenhouse, Lever, Ashby, ADP, Paylocity, iCIMS, Oracle, Workable and
-# BambooHR board, a seventh of the Workday boards (job list only), and USAJOBS, in every
+# BambooHR and SmartRecruiters board, employers' own careers pages with job markup, a seventh
+# of the Workday boards (job list only), and USAJOBS, in every
 # state, and saves new or
 # changed postings to the archive in object storage. The website stays New York only:
 # this never touches the jobs table. Until the ARCHIVE_S3_* secrets exist, chunks wait in the
@@ -43,6 +44,12 @@ jobs:
           - { name: workable,     args: "--ats workable" }
           - { name: bamboohr,     args: "--ats bamboohr" }
           - { name: workday,      args: "--ats workday" }   # list only, one seventh of boards a night
+          - { name: smartrecruiters, args: "--ats smartrecruiters" }
+          # employers' own careers pages with JobPosting markup: one request per new job page
+          - { name: careersite-0, args: "--ats careersite --shard 0/4" }
+          - { name: careersite-1, args: "--ats careersite --shard 1/4" }
+          - { name: careersite-2, args: "--ats careersite --shard 2/4" }
+          - { name: careersite-3, args: "--ats careersite --shard 3/4" }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

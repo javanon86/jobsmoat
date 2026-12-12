@@ -70,7 +70,8 @@ create table if not exists employer_boards (
 -- Discovery (collector `discover-boards` / `check-boards`) adds Workday and these columns
 alter table employer_boards drop constraint if exists employer_boards_ats_check;
 alter table employer_boards add constraint employer_boards_ats_check
-    check (ats in ('greenhouse', 'lever', 'ashby', 'workday', 'adp', 'paylocity', 'icims', 'oracle', 'workable', 'bamboohr'));
+    check (ats in ('greenhouse', 'lever', 'ashby', 'workday', 'adp', 'paylocity', 'icims', 'oracle', 'workable', 'bamboohr',
+                   'smartrecruiters', 'careersite'));
 alter table employer_boards add column if not exists ny_jobs integer;
 alter table employer_boards add column if not exists total_jobs integer;
 alter table employer_boards add column if not exists checked_at timestamptz;
@@ -114,6 +115,10 @@ create index if not exists company_seeds_check_idx on company_seeds (checked_at)
 alter table company_seeds add column if not exists size_hint integer;   -- OSM: places sharing the website
 alter table company_seeds add column if not exists state text;
 alter table company_seeds add column if not exists kind text;           -- OSM: e.g. shop=hardware
+-- one-off: companies checked on Dec 12, before careers pages with job markup counted as boards,
+-- are checked again (only rows from that day; later checks are untouched)
+update company_seeds set checked_at = null
+ where check_result = 'none' and checked_at >= '2026-12-12' and checked_at < '2026-12-13';
 alter table company_seeds enable row level security;
 create table if not exists company_boards (
     seed_id     bigint not null references company_seeds (id) on delete cascade,

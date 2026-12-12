@@ -94,6 +94,11 @@ def bamboohr_html():
             print("FINAL URL", r.url, "TYPE", r.headers.get("content-type"), "HISTORY", [h.status_code for h in r.history])
 
 
+def smartrecruiters():
+    get("https://api.smartrecruiters.com/v1/companies/BoschGroup/postings?limit=2")
+    get("https://api.smartrecruiters.com/v1/companies/zzznotacompanyjobsmoat/postings?limit=1")
+
+
 def workday():
     # list without location facets, as the nationwide read will do
     get("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", method="POST",
@@ -101,7 +106,7 @@ def workday():
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ["adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "workday"]:
+    for name in sys.argv[1:] or ["adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "smartrecruiters", "workday"]:
         print(f"\n#################### {name}")
         try:
             globals()[name]()

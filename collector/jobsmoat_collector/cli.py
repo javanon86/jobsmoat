@@ -244,7 +244,8 @@ def cmd_archive_upload(args, settings: Settings) -> int:
 
 
 # Workday: a list-only read of one seventh of its boards each night (it rate-limits hard)
-NATIONAL_ATS = ("greenhouse", "lever", "ashby", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "workday")
+NATIONAL_ATS = ("greenhouse", "lever", "ashby", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "workday",
+                "smartrecruiters", "careersite")
 NATIONAL_FEEDS = ("usajobs",)
 RATE_LIMIT_PAUSE = 60   # seconds to wait after a 429 before the next board
 RATE_LIMIT_STOP = 10    # rate limits in one run before giving up until the next night
@@ -294,11 +295,13 @@ def cmd_archive_national(args, settings: Settings) -> int:
     client = BoardClient()
     buffer: list[Job] = []
     seen: set[str] = set()
+    touched: set[str] = set()  # careersite: known job pages not read again tonight
+    known = db.archived_ids(conn, args.ats) if args.ats == "careersite" else frozenset()
     saved = read = failed = 0
     rate_limited = limit_hits = 0
     for board in boards:
         try:
-            jobs = score_all(fetch_board(client, board, ny_only=False, details=args.ats != "workday"))
+            jobs = score_all(fetch_board(client, board, known, touched, ny_only=False, details=args.ats != "workday"))
         except BoardBlocked as exc:
             failed += 1
             log.warning("%s/%s skipped: %s", board.ats, board.token, exc)
@@ -331,6 +334,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
             buffer = []
     if buffer:
         saved += archive.record(conn, label, buffer, sink=put, write_seen=False)[0]
+    seen |= touched
     archive.write_seen_list(conn, label, seen, sink=put)
     log.info("%s: %d boards read, %d failed, %d jobs seen, %d new or changed postings archived",
              label, read, failed, len(seen), saved)
@@ -777,7 +781,8 @@ def main(argv=None) -> int:
     disc.add_argument("--crawls", type=int, default=2, help="how many recent monthly crawls to read")
     disc.set_defaults(func=cmd_discover_boards)
     more = sub.add_parser("discover-more", help="daily: search more Common Crawl crawls for new boards")
-    more.add_argument("--ats", default="greenhouse,ashby,adp,paylocity,icims,oracle,workable,bamboohr,lever,workday")
+    more.add_argument("--ats", default="greenhouse,ashby,adp,paylocity,icims,oracle,workable,bamboohr,smartrecruiters,"
+                                       "lever,workday")
     more.add_argument("--hours", type=float, default=4.0, help="stop starting new searches after this long")
     more.add_argument("--since", type=int, default=2020, help="oldest crawl year to search")
     more.add_argument("--mark-latest-done", type=int, default=0,

@@ -256,7 +256,8 @@ PARAMS = {
     "ashby": {"includeCompensation": "true"},
 }
 PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_ashby}
-ATS_TYPES = ("greenhouse", "lever", "ashby", "workday", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr")
+ATS_TYPES = ("greenhouse", "lever", "ashby", "workday", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr",
+             "smartrecruiters", "careersite")
 WORKDAY_PAGE = 20  # Workday's list endpoint returns at most 20 per call
 WORKDAY_MAX_JOBS = 2000  # per board per run, New York jobs only
 WORKDAY_MAX_LIST = 10000  # per board, nationwide list-only read
@@ -323,8 +324,13 @@ def fetch_board(client: BoardClient, board: Board, known: frozenset = frozenset(
     """All jobs on one board (New York jobs only for Workday, which can be very large).
     For Workday, jobs whose id is in `known` skip the detail call and are added to
     `touched` instead, so the run still counts them as seen."""
+    from .career_sites import fetch_careersite, fetch_smartrecruiters
     from .more_boards import FETCHERS
 
+    if board.ats == "careersite":
+        return fetch_careersite(client, board, known, touched)
+    if board.ats == "smartrecruiters":
+        return fetch_smartrecruiters(client, board)
     if board.ats in FETCHERS:
         return FETCHERS[board.ats](client, board)
     if board.ats != "workday":

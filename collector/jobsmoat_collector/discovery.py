@@ -42,6 +42,7 @@ PATTERNS = {
     "oracle": ["*.oraclecloud.com/hcmUI/CandidateExperience/*"],
     "workable": ["apply.workable.com/*"],
     "bamboohr": ["*.bamboohr.com/careers*", "*.bamboohr.com/jobs*"],
+    "smartrecruiters": ["jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*"],
 }
 _GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _SUBDOMAIN = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -103,6 +104,11 @@ def token_from_url(ats: str, url: str) -> Optional[str]:
         if not tok or tok.lower() in _SKIP_SEGMENTS | {"j", "api", "careers"} or not _TOKEN.match(tok):
             return None
         return tok.lower()
+    if ats == "smartrecruiters":
+        tok = segs[0] if segs else None
+        if not tok or tok.lower() in _SKIP_SEGMENTS | {"oneclick-ui", "ni", "sr-jobs", "widget"} or not _TOKEN.match(tok):
+            return None
+        return tok
     if ats == "bamboohr":
         if not host.endswith(".bamboohr.com") or host.count(".") != 2:
             return None

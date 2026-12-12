@@ -416,6 +416,12 @@ def known_ids(conn: psycopg.Connection, source: str, backfill: int) -> frozenset
     return frozenset(active - set(missing))
 
 
+def archived_ids(conn: psycopg.Connection, source: str) -> frozenset:
+    """Every id a source has in the posting archive (career sites skip re-reading them)."""
+    return frozenset(r[0] for r in conn.execute(
+        "select source_job_id from posting_hashes where source = %s", (source,)).fetchall())
+
+
 def touch_jobs(conn: psycopg.Connection, source: str, ids: Iterable[str]) -> int:
     """Mark jobs as seen in this run without rewriting them."""
     ids = list(ids)
