@@ -115,8 +115,8 @@ create index if not exists company_seeds_check_idx on company_seeds (checked_at)
 alter table company_seeds add column if not exists size_hint integer;   -- OSM: places sharing the website
 alter table company_seeds add column if not exists state text;
 alter table company_seeds add column if not exists kind text;           -- OSM: e.g. shop=hardware
--- one-off: companies found to have no board on Dec 12 by code that did not yet count careers
--- pages with job markup as boards (everything before 19:03:31 UTC that day) are checked again.
+-- one-off: companies found to have no board on Dec 12 before 19:03:31 UTC are checked again
+-- (most were checked by code that did not yet count careers pages with job markup as boards).
 -- Rows checked later are untouched, so re-running this changes nothing.
 update company_seeds set checked_at = null
  where check_result = 'none' and checked_at >= '2026-12-12' and checked_at < '2026-12-12 19:03:31+00';
