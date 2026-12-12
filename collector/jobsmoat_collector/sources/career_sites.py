@@ -5,8 +5,8 @@ careersite   an employer's own careers pages, on any system (or none), whose job
              the careers page URL. Job pages are found from links on that page and from the
              site's job sitemaps (listed in its robots.txt); each new job page is read once,
              and known ones about once a week, so a night's read stays small.
-smartrecruiters  SmartRecruiters' public postings API. Board token: the company identifier
-             in jobs.smartrecruiters.com/<Company>/... (list only).
+smartrecruiters  SmartRecruiters' postings API. Not read for now: its robots.txt allows only
+             LinkedIn's crawler. Boards linked from company sites are still recorded.
 """
 
 from __future__ import annotations

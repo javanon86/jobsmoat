@@ -785,8 +785,7 @@ def main(argv=None) -> int:
     disc.add_argument("--crawls", type=int, default=2, help="how many recent monthly crawls to read")
     disc.set_defaults(func=cmd_discover_boards)
     more = sub.add_parser("discover-more", help="daily: search more Common Crawl crawls for new boards")
-    more.add_argument("--ats", default="greenhouse,ashby,adp,paylocity,icims,oracle,workable,bamboohr,smartrecruiters,"
-                                       "lever,workday")
+    more.add_argument("--ats", default="greenhouse,ashby,adp,paylocity,icims,oracle,workable,bamboohr,lever,workday")
     more.add_argument("--hours", type=float, default=4.0, help="stop starting new searches after this long")
     more.add_argument("--since", type=int, default=2020, help="oldest crawl year to search")
     more.add_argument("--mark-latest-done", type=int, default=0,

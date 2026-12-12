@@ -213,7 +213,6 @@ GUESS_URLS = {
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}",
     "workable": "https://apply.workable.com/api/v1/widget/accounts/{slug}",
     "bamboohr": "https://{slug}.bamboohr.com/careers/list",
-    "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1",
 }
 
 
