@@ -1091,3 +1091,69 @@ def test_find_company_boards_in_database():
     assert ("greenhouse", "oldco", "common_crawl", "oldco") in boards  # already known: left as it was
     assert db.seeds_to_check(conn, 10) == []  # all checked; again in 90 days
     conn.close()
+
+
+def test_osm_businesses_become_one_row_per_website(tmp_path):
+    pytest.importorskip("osmium")
+    from jobsmoat_collector.company_lists import osm_employers, read_osm_tags, site_domain
+
+    osm = tmp_path / "x.osm"
+    osm.write_text("""<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6">
+ <node id="1" lat="40.7" lon="-73.9"><tag k="shop" v="hardware"/><tag k="name" v="Ace Hardware"/>
+  <tag k="brand" v="Ace Hardware"/><tag k="website" v="https://www.acehardware.com/store-details/123"/>
+  <tag k="addr:state" v="NY"/></node>
+ <node id="2" lat="40.8" lon="-73.9"><tag k="shop" v="hardware"/><tag k="name" v="Ace Hardware of Queens"/>
+  <tag k="brand" v="Ace Hardware"/><tag k="website" v="acehardware.com/store-details/456"/></node>
+ <node id="3" lat="40.8" lon="-73.9"><tag k="craft" v="plumber"/><tag k="name" v="Joe's Plumbing"/>
+  <tag k="website" v="http://joesplumbing.com/about"/><tag k="addr:state" v="ny"/></node>
+ <node id="4" lat="40.8" lon="-73.9"><tag k="amenity" v="bench"/><tag k="name" v="Bench"/>
+  <tag k="website" v="https://bench.example.com"/></node>
+ <node id="5" lat="40.8" lon="-73.9"><tag k="amenity" v="restaurant"/><tag k="name" v="Pizza Place"/>
+  <tag k="website" v="https://www.facebook.com/pizzaplace"/></node>
+</osm>""")
+    rows = {r["source_id"]: r for r in osm_employers(read_osm_tags(str(osm)))}
+    assert set(rows) == {"acehardware.com", "joesplumbing.com"}
+    ace = rows["acehardware.com"]
+    assert (ace["name"], ace["website"], ace["size_hint"], ace["state"], ace["kind"]) == \
+        ("Ace Hardware", "https://acehardware.com/", 2, "NY", "shop=hardware")
+    assert rows["joesplumbing.com"]["website"] == "http://joesplumbing.com/about"
+    assert site_domain("shop.example.co.uk") == "example.co.uk"
+    assert site_domain("https://linktr.ee/x") is None
+
+
+def test_form5500_employers_and_coverage_in_database():
+    from jobsmoat_collector import cli, db
+    from jobsmoat_collector.company_lists import form5500_rows, merge_employers
+
+    csv_text = ("ACK_ID,SPONS_DFE_EIN,SPONSOR_DFE_NAME,SPONS_DFE_DBA_NAME,SPONS_DFE_MAIL_US_CITY,"
+                "SPONS_DFE_MAIL_US_STATE,SPONS_DFE_MAIL_US_ZIP,BUSINESS_CODE,TOT_ACTIVE_PARTCP_CNT,TOT_PARTCP_BOY_CNT\n"
+                "a,12-3456789,ACME WIDGETS INC,,BUFFALO,NY,14201,332900,850,900\n"
+                "b,123456789,ACME WIDGETS INC,,BUFFALO,NY,14201,332900,40,40\n"
+                "c,987654321,SMALL SHOP LLC,,ALBANY,NY,12207,445110,,12\n"
+                "d,bad,NO EIN CO,,X,NY,1,1,1,1\n")
+    rows = list(form5500_rows(csv_text.splitlines(keepends=True), 2024))
+    assert len(rows) == 3
+    emp = {e["ein"]: e for e in merge_employers(rows)}
+    assert emp["123456789"]["participants"] == 850 and emp["987654321"]["participants"] == 12
+    sf = ("ACK_ID,SF_SPONS_EIN,SF_SPONSOR_NAME,SF_SPONS_US_CITY,SF_SPONS_US_STATE,SF_SPONS_US_ZIP,"
+          "SF_BUSINESS_CODE,SF_TOT_ACT_PARTCP_BOY_CNT\nx,111222333,TINY CO,TROY,NY,12180,238220,7\n")
+    assert [r["participants"] for r in form5500_rows(sf.splitlines(keepends=True), 2024)] == [7]
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists employer_boards, company_boards, company_seeds, employer_universe cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    db.apply_schema(conn)
+    assert db.upsert_universe(conn, list(emp.values())) == 2
+    db.add_board_candidates(conn, "greenhouse", {"acmewidgets": 1}, names={"acmewidgets": "Acme Widgets, Inc."})
+    assert db.bulk_upsert_seeds(conn, [{"source": "osm", "source_id": "acme.com", "name": "Acme",
+                                        "website": "https://acme.com/", "size_hint": 3}]) == 1
+    assert db.bulk_upsert_seeds(conn, [{"source": "osm", "source_id": "acme.com", "name": "Acme",
+                                        "website": "https://acme.com/", "size_hint": 4}]) == 0
+    assert [s["name"] for s in db.seeds_to_check(conn, 10, shard=(1, 2))] == \
+        (["Acme"] if conn.execute("select id % 2 from company_seeds").fetchone()[0] == 1 else [])
+    sql = cli.STATS_QUERIES["Employer universe, Form 5500 (size band / employers / with a board we found, by name / share)"]
+    got = conn.execute(sql).fetchall()
+    assert [(r[0], r[1], r[2]) for r in got] == [("1 1-19", 1, 0), ("4 500-4,999", 1, 1)]
+    conn.close()

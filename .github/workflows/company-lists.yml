@@ -1,0 +1,70 @@
+name: Load company lists (monthly)
+
+# OpenStreetMap businesses with a website (US extract from Geofabrik, about 11 GB, read
+# once a month as Geofabrik asks) and Form 5500 employers from the Department of Labor.
+# The nightly find-company-boards search (discover-daily.yml) then reads their websites.
+on:
+  schedule:
+    - cron: "17 3 5 * *"   # the 5th of each month; Form 5500 files update around the 1st
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "osm or form5500 (empty = both)"
+        required: false
+        default: ""
+      years:
+        description: "Form 5500 plan years, oldest first"
+        required: false
+        default: "2023,2024"
+
+jobs:
+  osm:
+    if: ${{ !github.event.inputs.only || github.event.inputs.only == 'osm' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room for the extract
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Install osmium
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "collector[lists]"
+      - name: Download the US extract
+        run: |
+          sudo mkdir -p /mnt/osm && sudo chown "$USER" /mnt/osm
+          df -h / /mnt
+          curl -fsSL -A "JobsMoatBot/1.0 (+https://jobsmoat.com/bot)" -o /mnt/osm/us.osm.pbf \
+            https://download.geofabrik.de/north-america/us-latest.osm.pbf
+          ls -lh /mnt/osm/us.osm.pbf
+      - name: Keep only objects with a website
+        run: |
+          osmium tags-filter -R /mnt/osm/us.osm.pbf nwr/website nwr/contact:website nwr/url \
+            -o /mnt/osm/web.osm.pbf --overwrite
+          ls -lh /mnt/osm/web.osm.pbf
+          rm -f /mnt/osm/us.osm.pbf
+      - name: Load into the company list
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector load-osm --file /mnt/osm/web.osm.pbf
+
+  form5500:
+    if: ${{ !github.event.inputs.only || github.event.inputs.only == 'form5500' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e collector
+      - name: Load Form 5500 employers
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector load-form5500 --years ${{ github.event.inputs.years || '2023,2024' }}

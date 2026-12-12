@@ -257,11 +257,66 @@ def upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
     return added
 
 
-def seeds_to_check(conn: psycopg.Connection, limit: int, recheck_days: int = 90) -> list[dict]:
+def bulk_upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
+    """Large company lists (OSM): copy into a temporary table, then one insert. A website
+    that changed sends the company back to be checked."""
+    with conn.cursor() as cur:
+        cur.execute("create temporary table seed_load (source text, source_id text, name text, website text, "
+                    "size_hint integer, state text, kind text) on commit drop")
+        with cur.copy("copy seed_load from stdin") as cp:
+            for s in seeds:
+                cp.write_row((s["source"], s["source_id"], s["name"], s.get("website"), s.get("size_hint"),
+                              s.get("state"), s.get("kind")))
+        cur.execute(
+            "insert into company_seeds (source, source_id, name, website, size_hint, state, kind) "
+            "select distinct on (source, source_id) source, source_id, name, website, size_hint, state, kind "
+            "from seed_load on conflict (source, source_id) do update set name = excluded.name, "
+            "size_hint = excluded.size_hint, state = excluded.state, kind = excluded.kind, "
+            "website = excluded.website, checked_at = case when company_seeds.website is distinct from "
+            "excluded.website then null else company_seeds.checked_at end returning (xmax = 0)")
+        added = sum(1 for (new,) in cur.fetchall() if new)
+    conn.commit()
+    return added
+
+
+def upsert_universe(conn: psycopg.Connection, rows: list[dict]) -> int:
+    """Form 5500 employers; a later plan year replaces an earlier one."""
+    with conn.cursor() as cur:
+        cur.execute("create temporary table universe_load (ein text, name text, dba_name text, city text, "
+                    "state text, zip text, naics text, participants integer, plan_year integer) on commit drop")
+        with cur.copy("copy universe_load from stdin") as cp:
+            for r in rows:
+                cp.write_row((r["ein"], r["name"], r.get("dba"), r.get("city"), r.get("state"), r.get("zip"),
+                              r.get("naics"), r.get("participants") or 0, r["plan_year"]))
+        cur.execute(
+            "insert into employer_universe (ein, name, dba_name, city, state, zip, naics, participants, plan_year) "
+            "select distinct on (ein) ein, name, dba_name, city, state, zip, naics, participants, plan_year "
+            "from universe_load order by ein, plan_year desc, participants desc "
+            "on conflict (ein) do update set name = excluded.name, dba_name = excluded.dba_name, "
+            "city = excluded.city, state = excluded.state, zip = excluded.zip, naics = excluded.naics, "
+            "participants = excluded.participants, plan_year = excluded.plan_year, updated_at = now() "
+            "where excluded.plan_year >= employer_universe.plan_year")
+        n = cur.rowcount
+    conn.commit()
+    return n
+
+
+def seeds_to_check(conn: psycopg.Connection, limit: int, recheck_days: int = 90,
+                   shard: Optional[tuple[int, int]] = None) -> list[dict]:
+    """Companies to look at next: public companies first, then OSM businesses with the most
+    places. With a shard (i, n), the public companies all go to shard 0, so one runner does
+    the name lookups, and OSM businesses are split by id."""
+    where, params = "", []
+    if shard:
+        i, n = shard
+        where = ("and ((source in ('sec', 'wikidata') and %s = 0) "
+                 "or (source not in ('sec', 'wikidata') and id %% %s = %s))")
+        params = [i, n, i]
     rows = conn.execute(
         "select id, source, name, website, ticker from company_seeds "
-        "where checked_at is null or checked_at < now() - make_interval(days => %s) "
-        "order by checked_at nulls first, (website is null), id limit %s", (recheck_days, limit)).fetchall()
+        "where (checked_at is null or checked_at < now() - make_interval(days => %s)) " + where +
+        " order by checked_at nulls first, (source not in ('sec', 'wikidata')), (website is null), "
+        "size_hint desc nulls last, id limit %s", (recheck_days, *params, limit)).fetchall()
     return [dict(id=r[0], source=r[1], name=r[2], website=r[3], ticker=r[4]) for r in rows]
 
 

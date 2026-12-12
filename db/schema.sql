@@ -111,6 +111,9 @@ create table if not exists company_seeds (
     unique (source, source_id)
 );
 create index if not exists company_seeds_check_idx on company_seeds (checked_at);
+alter table company_seeds add column if not exists size_hint integer;   -- OSM: places sharing the website
+alter table company_seeds add column if not exists state text;
+alter table company_seeds add column if not exists kind text;           -- OSM: e.g. shop=hardware
 alter table company_seeds enable row level security;
 create table if not exists company_boards (
     seed_id     bigint not null references company_seeds (id) on delete cascade,
@@ -268,3 +271,32 @@ grant usage on schema public to anon;
 grant select on jobs, occupations to anon;
 grant insert on alert_signups to anon;
 grant usage on sequence alert_signups_id_seq to anon;
+
+
+-- ---------------------------------------------------------------------------
+-- Every US employer with a benefit plan (Form 5500 and 5500-SF, Department of Labor,
+-- public domain): the frame used to measure what share of employers, by industry, state
+-- and size, our job boards cover, and to weight counts to match JOLTS. `load-form5500`.
+create or replace function jm_name_key(n text) returns text language sql immutable as $$
+    select regexp_replace(
+             regexp_replace(lower(coalesce(n, '')),
+               '\m(inc|incorporated|corp|corporation|co|company|ltd|limited|llc|llp|lp|plc|pc|pllc|holdings|holding|group|the|and)\M',
+               '', 'g'),
+             '[^a-z0-9]', '', 'g')
+$$;
+create table if not exists employer_universe (
+    ein          text primary key,
+    name         text not null,
+    dba_name     text,
+    city         text,
+    state        text,
+    zip          text,
+    naics        text,
+    participants integer not null default 0,
+    plan_year    integer not null,
+    name_key     text generated always as (jm_name_key(name)) stored,
+    updated_at   timestamptz not null default now()
+);
+create index if not exists employer_universe_name_key_idx on employer_universe (name_key);
+alter table employer_universe enable row level security;
+create index if not exists employer_boards_name_key_idx on employer_boards (jm_name_key(company_name));

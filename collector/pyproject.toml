@@ -17,6 +17,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 archive = ["boto3>=1.34"]
+# OpenStreetMap company list (load-osm)
+lists = ["osmium>=4.0"]
 # only needed to rebuild the index from O*NET
 index = ["pandas>=2.1", "numpy>=1.26"]
 

@@ -447,7 +447,8 @@ def cmd_find_company_boards(args, settings: Settings, client=None, session=None)
             except Exception as exc:  # one list failing should not stop the search
                 log.warning("Could not load the %s list: %s", name, exc)
         skip: set = set()
-        for seed in db.seeds_to_check(conn, args.limit):
+        shard = _parse_shard(args.shard) if getattr(args, "shard", None) else None
+        for seed in db.seeds_to_check(conn, args.limit, shard=shard):
             if time.monotonic() > deadline:
                 log.info("Time is up; the rest waits for tomorrow")
                 break
@@ -464,6 +465,39 @@ def cmd_find_company_boards(args, settings: Settings, client=None, session=None)
             if new:
                 log.info("%s: %s", seed["name"], ", ".join(f"{a}/{t} ({h})" for a, t, h in found))
     log.info("find-company-boards summary: %s", totals)
+    return 0
+
+
+def cmd_load_osm(args, settings: Settings) -> int:
+    """Load OpenStreetMap businesses with a website (from a file already filtered to objects
+    with a website tag) into the company list."""
+    from .company_lists import osm_employers, read_osm_tags
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    rows = osm_employers(read_osm_tags(args.file))
+    kinds = Counter(r["kind"].split("=")[0] for r in rows)
+    log.info("OSM: %d employer websites (%s)", len(rows), ", ".join(f"{k} {n}" for k, n in kinds.most_common(8)))
+    with db.connect(settings.database_url) as conn:
+        log.info("OSM: %d new companies in the list", db.bulk_upsert_seeds(conn, rows))
+    return 0
+
+
+def cmd_load_form5500(args, settings: Settings, session=None) -> int:
+    """Load Form 5500 employers (one row per EIN) for the given plan years."""
+    from .company_lists import download_form5500, merge_employers
+    from .sources.base import make_session
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    session = session or make_session()
+    with db.connect(settings.database_url) as conn:
+        for year in sorted(int(y) for y in args.years.split(",")):
+            employers = merge_employers(download_form5500(session, year))
+            log.info("Form 5500 %d: %d employers, %d rows written", year, len(employers),
+                     db.upsert_universe(conn, employers) if employers else 0)
     return 0
 
 
@@ -600,6 +634,13 @@ STATS_QUERIES = {
                        count(distinct s.id) filter (where s.checked_at is not null),
                        count(distinct b.seed_id), count(b.*)
                        from company_seeds s left join company_boards b on b.seed_id = s.id group by 1 order by 1""",
+    "Employer universe, Form 5500 (size band / employers / with a board we found, by name / share)": """
+                       with u as (select case when participants < 20 then '1 1-19' when participants < 100 then '2 20-99'
+                                  when participants < 500 then '3 100-499' when participants < 5000 then '4 500-4,999'
+                                  else '5 5,000+' end band, name_key from employer_universe where name_key <> ''),
+                       b as (select distinct jm_name_key(company_name) k from employer_boards)
+                       select band, count(*), count(b.k), round(100.0 * count(b.k) / nullif(count(*), 0), 1)
+                       from u left join b on b.k = u.name_key group by 1 order by 1""",
     "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
     "Public companies linked to a board (tickers / confirmed by website or name)": """select
                        count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
@@ -742,7 +783,14 @@ def main(argv=None) -> int:
     fcb.add_argument("--hours", type=float, default=4.0)
     fcb.add_argument("--limit", type=int, default=50000)
     fcb.add_argument("--no-guess", action="store_true", help="only follow website links; no name lookups")
+    fcb.add_argument("--shard", help="one slice of the companies, e.g. 0/8 (public companies all go to 0)")
     fcb.set_defaults(func=cmd_find_company_boards)
+    lo = sub.add_parser("load-osm", help="load OpenStreetMap businesses with a website into the company list")
+    lo.add_argument("--file", required=True, help="an .osm.pbf already filtered to objects with a website tag")
+    lo.set_defaults(func=cmd_load_osm)
+    lf = sub.add_parser("load-form5500", help="load Form 5500 employers (the frame for coverage and weighting)")
+    lf.add_argument("--years", default="2023,2024", help="plan years, oldest first")
+    lf.set_defaults(func=cmd_load_form5500)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")
     chk.add_argument("--ats", required=True, choices=["greenhouse", "lever", "ashby", "workday"])
     chk.add_argument("--shard", help="one slice, e.g. 0/4")
