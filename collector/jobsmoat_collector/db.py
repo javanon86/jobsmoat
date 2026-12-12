@@ -213,19 +213,72 @@ def boards_for_archive(conn: psycopg.Connection, ats: str) -> list[Board]:
     return [Board(ats=r[0], token=r[1], company_name=r[2]) for r in rows]
 
 
-def add_board_candidates(conn: psycopg.Connection, ats: str, counts: dict[str, int]) -> int:
-    """Store newly found boards switched off until `check-boards` sees New York jobs on them."""
-    rows = [(ats, tok, tok.split("/")[0], n) for tok, n in counts.items()]
+def add_board_candidates(conn: psycopg.Connection, ats: str, counts: dict[str, int],
+                         found_via: str = "common_crawl", names: Optional[dict[str, str]] = None) -> int:
+    """Store newly found boards switched off until a check sees jobs on them."""
+    names = names or {}
+    rows = [(ats, tok, names.get(tok) or tok.split("/")[0], found_via, n) for tok, n in counts.items()]
     with conn.cursor() as cur:
         cur.executemany(
             "insert into employer_boards (ats, board_token, company_name, enabled, found_via, seen_pages) "
-            "values (%s, %s, %s, false, 'common_crawl', %s) "
+            "values (%s, %s, %s, false, %s, %s) "
             "on conflict (ats, board_token) do update set seen_pages = "
             "greatest(coalesce(employer_boards.seen_pages, 0), excluded.seen_pages)",
             rows,
         )
     conn.commit()
     return len(rows)
+
+
+def upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
+    """Company lists. A Wikidata company with a CIK the SEC list has fills in that SEC row's
+    website instead of adding a second row for the same company."""
+    by_cik = {r[0]: r[1] for r in conn.execute(
+        "select cik, id from company_seeds where source = 'sec' and cik is not null").fetchall()}
+    added = 0
+    with conn.cursor() as cur:
+        for s in seeds:
+            if s["source"] == "wikidata" and s.get("cik") in by_cik:
+                cur.execute("update company_seeds set website = coalesce(website, %s), "
+                            "exchange = coalesce(exchange, %s), "
+                            "checked_at = case when website is null then null else checked_at end "
+                            "where id = %s", (s["website"], s.get("exchange"), by_cik[s["cik"]]))
+                continue
+            cur.execute(
+                "insert into company_seeds (source, source_id, name, website, cik, ticker, exchange) "
+                "values (%s, %s, %s, %s, %s, %s, %s) on conflict (source, source_id) do update set "
+                "name = excluded.name, ticker = coalesce(excluded.ticker, company_seeds.ticker), "
+                "website = coalesce(company_seeds.website, excluded.website), "
+                "exchange = coalesce(excluded.exchange, company_seeds.exchange) returning (xmax = 0)",
+                (s["source"], s["source_id"], s["name"], s.get("website"), s.get("cik"), s.get("ticker"),
+                 s.get("exchange")))
+            added += bool(cur.fetchone()[0])
+    conn.commit()
+    return added
+
+
+def seeds_to_check(conn: psycopg.Connection, limit: int, recheck_days: int = 90) -> list[dict]:
+    rows = conn.execute(
+        "select id, source, name, website, ticker from company_seeds "
+        "where checked_at is null or checked_at < now() - make_interval(days => %s) "
+        "order by checked_at nulls first, (website is null), id limit %s", (recheck_days, limit)).fetchall()
+    return [dict(id=r[0], source=r[1], name=r[2], website=r[3], ticker=r[4]) for r in rows]
+
+
+def record_seed(conn: psycopg.Connection, seed: dict, found: list[tuple[str, str, str]], result: str) -> int:
+    """Store what was found for one company; returns how many boards were new to us."""
+    new = 0
+    for ats, tok, how in found:
+        before = conn.execute("select 1 from employer_boards where ats = %s and board_token = %s",
+                              (ats, tok)).fetchone()
+        if not before:
+            add_board_candidates(conn, ats, {tok: 1}, found_via=f"company_{how}", names={tok: seed["name"]})
+            new += 1
+        conn.execute("insert into company_boards (seed_id, ats, board_token, found_how) values (%s, %s, %s, %s) "
+                     "on conflict do nothing", (seed["id"], ats, tok, how))
+    conn.execute("update company_seeds set checked_at = now(), check_result = %s where id = %s", (result, seed["id"]))
+    conn.commit()
+    return new
 
 
 def count_boards(conn: psycopg.Connection, ats: str) -> int:

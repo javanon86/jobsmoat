@@ -1005,3 +1005,89 @@ def test_nationwide_workday_is_list_only_and_stops_when_rate_limited(monkeypatch
     assert rows[calls[0]] == 1 and rows[calls[1]] == 0
     assert conn.execute("select enabled from employer_boards where board_token = %s", (calls[0],)).fetchone()[0]
     conn.close()
+
+
+def test_company_pages_and_names_lead_to_boards():
+    from jobsmoat_collector.seeds import boards_in_page, careers_links, name_slugs
+
+    html = """<a href="/about">About</a><a href="/careers">Join our team</a>
+    <a href="https://boards.greenhouse.io/acme/jobs/123">Engineer</a>
+    <iframe src="https://boards.greenhouse.io/embed/job_board?for=acmeembed"></iframe>
+    <script>var u = "https://acme.wd5.myworkdayjobs.com/en-US/External/job/NY/123";</script>
+    <a href="https://jobs.lever.co/acmelever">Lever</a><a href="https://www.greenhouse.io/blog">x</a>"""
+    assert boards_in_page(html, "https://www.acme.com/") == {
+        ("greenhouse", "acme"), ("greenhouse", "acmeembed"), ("workday", "acme/wd5/External"), ("lever", "acmelever")}
+    assert careers_links(html, "https://www.acme.com/") == ["https://www.acme.com/careers"]
+    assert careers_links('<a href="https://other.com/careers">Careers</a>', "https://acme.com/") == []
+    assert name_slugs("Acme Widgets, Inc.") == ["acmewidgets", "acme-widgets"]
+    assert name_slugs("The Home Depot, Inc.") == ["homedepot", "home-depot"]
+    assert name_slugs("Inc.") == []
+
+
+def test_find_company_boards_in_database():
+    import argparse
+    from jobsmoat_collector import cli, db
+    from jobsmoat_collector.config import Settings
+    from jobsmoat_collector.sources.ats_boards import BoardBlocked
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists employer_boards, company_boards, company_seeds cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    db.add_board_candidates(conn, "greenhouse", {"oldco": 3})
+
+    class Resp:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.data
+
+    class FakeSession:
+        def get(self, url, **kw):
+            if "sec.gov" in url:
+                return Resp({"0": {"cik_str": 111, "ticker": "ACME", "title": "Acme Widgets Inc"},
+                             "1": {"cik_str": 222, "ticker": "OLD", "title": "Oldco Corp"}})
+            return Resp({"results": {"bindings": [
+                {"item": {"value": "http://www.wikidata.org/entity/Q1"}, "itemLabel": {"value": "Oldco"},
+                 "website": {"value": "https://oldco.com/"}, "cik": {"value": "222"},
+                 "ticker": {"value": "OLD"}, "exchangeLabel": {"value": "New York Stock Exchange"}},
+                {"item": {"value": "http://www.wikidata.org/entity/Q2"}, "itemLabel": {"value": "Brightco"},
+                 "website": {"value": "https://brightco.com/"}}]}})
+
+    class FakeClient:
+        def get_text(self, url, **kw):
+            return {"https://oldco.com/": '<a href="https://boards.greenhouse.io/oldco">Jobs</a>',
+                    "https://brightco.com/": '<a href="/careers">Careers</a>',
+                    "https://brightco.com/careers": '<a href="https://apply.workable.com/brightco/">Open roles</a>',
+                    }.get(url)
+
+        def get(self, url, **kw):
+            if url == "https://boards-api.greenhouse.io/v1/boards/acmewidgets":
+                return {"name": "Acme Widgets"}
+            if "lever" in url:
+                raise BoardBlocked("429 from api.lever.co")
+            return None
+
+    settings = Settings(database_url=os.environ["TEST_DATABASE_URL"])
+    os.environ["SEC_CONTACT_EMAIL"] = "test@example.com"
+    args = argparse.Namespace(load="sec,wikidata", hours=1.0, limit=100, no_guess=False)
+    assert cli.cmd_find_company_boards(args, settings, client=FakeClient(), session=FakeSession()) == 0
+    seeds = conn.execute("select source, name, website, ticker, check_result from company_seeds order by id").fetchall()
+    assert seeds == [("sec", "Acme Widgets Inc", None, "ACME", "found 1"),
+                     ("sec", "Oldco Corp", "https://oldco.com/", "OLD", "found 1"),
+                     ("wikidata", "Brightco", "https://brightco.com/", None, "found 1")]
+    links = conn.execute("select s.ticker, b.ats, b.board_token, b.found_how from company_boards b "
+                         "join company_seeds s on s.id = b.seed_id order by 2, 3").fetchall()
+    assert links == [("ACME", "greenhouse", "acmewidgets", "name_match"),
+                     ("OLD", "greenhouse", "oldco", "website_link"),
+                     (None, "workable", "brightco", "website_link")]
+    boards = conn.execute("select ats, board_token, found_via, company_name from employer_boards "
+                          "order by 1, 2").fetchall()
+    assert ("greenhouse", "acmewidgets", "company_name_match", "Acme Widgets Inc") in boards
+    assert ("greenhouse", "oldco", "common_crawl", "oldco") in boards  # already known: left as it was
+    assert db.seeds_to_check(conn, 10) == []  # all checked; again in 90 days
+    conn.close()

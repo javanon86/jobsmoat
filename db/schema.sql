@@ -92,6 +92,36 @@ create table if not exists discovery_crawls (
 );
 alter table discovery_crawls enable row level security;
 
+-- Company lists (SEC public companies, Wikidata listed companies with a website) searched
+-- for job boards by `find-company-boards`, and which boards each company led to. The
+-- ticker link is what ties the jobs data to stocks: trust 'website_link' and 'name_match';
+-- 'name_guess' is a board that answered to the company's name, which may be someone else's.
+create table if not exists company_seeds (
+    id           bigserial primary key,
+    source       text not null,
+    source_id    text not null,
+    name         text not null,
+    website      text,
+    cik          text,
+    ticker       text,
+    exchange     text,
+    checked_at   timestamptz,
+    check_result text,
+    created_at   timestamptz not null default now(),
+    unique (source, source_id)
+);
+create index if not exists company_seeds_check_idx on company_seeds (checked_at);
+alter table company_seeds enable row level security;
+create table if not exists company_boards (
+    seed_id     bigint not null references company_seeds (id) on delete cascade,
+    ats         text not null,
+    board_token text not null,
+    found_how   text not null check (found_how in ('website_link', 'name_match', 'name_guess')),
+    found_at    timestamptz not null default now(),
+    primary key (seed_id, ats, board_token)
+);
+alter table company_boards enable row level security;
+
 -- ---------------------------------------------------------------------------
 -- ingestion_runs: one row per source per collector run (for monitoring)
 -- ---------------------------------------------------------------------------

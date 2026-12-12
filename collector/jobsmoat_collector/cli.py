@@ -7,6 +7,7 @@
   jobsmoat-collect run --sources ats --ats workday --shard 0/4   one slice of the Workday boards
   jobsmoat-collect discover-boards         find employer boards in Common Crawl (switched off)
   jobsmoat-collect discover-more           daily: search older and new crawls for more boards
+  jobsmoat-collect find-company-boards     daily: find boards from SEC and Wikidata company lists
   jobsmoat-collect check-boards --ats greenhouse   count New York jobs; switch boards on or off
   jobsmoat-collect score "Journeyman Electrician"
   jobsmoat-collect export-rules            refresh web/data/moat-rules.json after editing the scorer
@@ -411,6 +412,61 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
     return 0
 
 
+def cmd_find_company_boards(args, settings: Settings, client=None, session=None) -> int:
+    """Daily: load the SEC and Wikidata company lists, then look for job boards on the
+    websites of companies not yet checked (and by name for public companies), until --hours
+    runs out. New boards are read by the next nationwide run."""
+    import os
+    from . import seeds as seedmod
+    from .sources.ats_boards import BoardClient
+    from .sources.base import make_session
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    deadline = time.monotonic() + args.hours * 3600
+    session = session or make_session()
+    client = client or BoardClient()
+    totals = {"companies": 0, "with_board": 0, "boards": 0, "new_boards": 0}
+    with db.connect(settings.database_url) as conn:
+        lists = [x.strip() for x in (args.load or "").split(",") if x.strip()]
+        for name in lists:
+            try:
+                if name == "sec":
+                    email = os.environ.get("SEC_CONTACT_EMAIL") or settings.usajobs_email
+                    if not email:
+                        log.warning("No contact email for the SEC list (SEC_CONTACT_EMAIL); skipped")
+                        continue
+                    rows = seedmod.load_sec(session, email)
+                elif name == "wikidata":
+                    rows = seedmod.load_wikidata(session)
+                else:
+                    log.warning("Unknown company list %s", name)
+                    continue
+                log.info("%s list: %d companies, %d new", name, len(rows), db.upsert_seeds(conn, rows))
+            except Exception as exc:  # one list failing should not stop the search
+                log.warning("Could not load the %s list: %s", name, exc)
+        skip: set = set()
+        for seed in db.seeds_to_check(conn, args.limit):
+            if time.monotonic() > deadline:
+                log.info("Time is up; the rest waits for tomorrow")
+                break
+            try:
+                found = seedmod.find_for_seed(client, seed, skip, guess=not args.no_guess)
+                result = f"found {len(found)}" if found else "none"
+            except Exception as exc:
+                found, result = [], f"error: {type(exc).__name__}"
+            new = db.record_seed(conn, seed, found, result)
+            totals["companies"] += 1
+            totals["with_board"] += bool(found)
+            totals["boards"] += len(found)
+            totals["new_boards"] += new
+            if new:
+                log.info("%s: %s", seed["name"], ", ".join(f"{a}/{t} ({h})" for a, t, h in found))
+    log.info("find-company-boards summary: %s", totals)
+    return 0
+
+
 def cmd_check_boards(args, settings: Settings) -> int:
     """Count New York jobs on boards not checked lately; switch each on when it has any."""
     from .discovery import check_boards, in_shard
@@ -540,6 +596,14 @@ STATS_QUERIES = {
     "Crawl search progress (crawls searched / boards seen / new boards)": """select
                        count(distinct crawl), coalesce(sum(boards_found), 0), coalesce(sum(new_boards), 0)
                        from discovery_crawls""",
+    "Company lists (list / companies / checked / with a board / boards)": """select s.source, count(distinct s.id),
+                       count(distinct s.id) filter (where s.checked_at is not null),
+                       count(distinct b.seed_id), count(b.*)
+                       from company_seeds s left join company_boards b on b.seed_id = s.id group by 1 order by 1""",
+    "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
+    "Public companies linked to a board (tickers / confirmed by website or name)": """select
+                       count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
+                       from company_seeds s join company_boards b on b.seed_id = s.id where s.ticker is not null""",
     "Jobs by band": """select moat_band, count(*), round(avg(moat_score)) from jobs where is_active
                        group by 1 order by 3 desc""",
     "Jobs by source and scoring model": """select source, moat_model_version, count(*) from jobs where is_active
@@ -673,6 +737,12 @@ def main(argv=None) -> int:
     more.add_argument("--mark-latest-done", type=int, default=0,
                       help="only record the newest N crawls as already searched, then stop")
     more.set_defaults(func=cmd_discover_more)
+    fcb = sub.add_parser("find-company-boards", help="daily: find job boards from company lists (SEC, Wikidata)")
+    fcb.add_argument("--load", default="sec,wikidata", help="company lists to load first (empty = none)")
+    fcb.add_argument("--hours", type=float, default=4.0)
+    fcb.add_argument("--limit", type=int, default=50000)
+    fcb.add_argument("--no-guess", action="store_true", help="only follow website links; no name lookups")
+    fcb.set_defaults(func=cmd_find_company_boards)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")
     chk.add_argument("--ats", required=True, choices=["greenhouse", "lever", "ashby", "workday"])
     chk.add_argument("--shard", help="one slice, e.g. 0/4")
