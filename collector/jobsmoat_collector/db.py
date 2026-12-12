@@ -257,7 +257,7 @@ def upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
     return added
 
 
-def bulk_upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
+def _bulk_upsert_seeds_chunk(conn: psycopg.Connection, seeds: list[dict]) -> int:
     """Large company lists (OSM): copy into a temporary table, then one insert. A website
     that changed sends the company back to be checked."""
     with conn.cursor() as cur:
@@ -280,7 +280,7 @@ def bulk_upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
     return added
 
 
-def upsert_universe(conn: psycopg.Connection, rows: list[dict]) -> int:
+def _upsert_universe_chunk(conn: psycopg.Connection, rows: list[dict]) -> int:
     """Form 5500 employers; a later plan year replaces an earlier one."""
     with conn.cursor() as cur:
         cur.execute("set local statement_timeout = '30min'")
@@ -301,6 +301,21 @@ def upsert_universe(conn: psycopg.Connection, rows: list[dict]) -> int:
         n = cur.rowcount
     conn.commit()
     return n
+
+
+BULK_CHUNK = 20000  # rows per transaction: the database pooler drops very long statements
+
+
+def bulk_upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
+    """Large company lists (OSM), in chunks. A website that changed sends the company back
+    to be checked."""
+    return sum(_bulk_upsert_seeds_chunk(conn, seeds[i:i + BULK_CHUNK]) for i in range(0, len(seeds), BULK_CHUNK))
+
+
+def upsert_universe(conn: psycopg.Connection, rows: list[dict]) -> int:
+    """Form 5500 employers, in chunks; a later plan year replaces an earlier one."""
+    rows = sorted(rows, key=lambda r: r["ein"])
+    return sum(_upsert_universe_chunk(conn, rows[i:i + BULK_CHUNK]) for i in range(0, len(rows), BULK_CHUNK))
 
 
 def seeds_to_check(conn: psycopg.Connection, limit: int, recheck_days: int = 90,
