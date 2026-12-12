@@ -261,6 +261,7 @@ def bulk_upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
     """Large company lists (OSM): copy into a temporary table, then one insert. A website
     that changed sends the company back to be checked."""
     with conn.cursor() as cur:
+        cur.execute("set local statement_timeout = '30min'")
         cur.execute("create temporary table seed_load (source text, source_id text, name text, website text, "
                     "size_hint integer, state text, kind text) on commit drop")
         with cur.copy("copy seed_load from stdin") as cp:
@@ -282,6 +283,7 @@ def bulk_upsert_seeds(conn: psycopg.Connection, seeds: list[dict]) -> int:
 def upsert_universe(conn: psycopg.Connection, rows: list[dict]) -> int:
     """Form 5500 employers; a later plan year replaces an earlier one."""
     with conn.cursor() as cur:
+        cur.execute("set local statement_timeout = '30min'")
         cur.execute("create temporary table universe_load (ein text, name text, dba_name text, city text, "
                     "state text, zip text, naics text, participants integer, plan_year integer) on commit drop")
         with cur.copy("copy universe_load from stdin") as cp:
