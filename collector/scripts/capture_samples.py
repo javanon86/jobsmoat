@@ -102,6 +102,25 @@ def smartrecruiters():
     get("https://jobs.smartrecruiters.com/BoschGroup", "text/html")
 
 
+def government():
+    # state and local government job sites: robots.txt and whether job pages carry JobPosting markup
+    for host in ("www.governmentjobs.com", "www.schooljobs.com", "calcareers.ca.gov", "www.applitrack.com",
+                 "jobs.myflorida.com", "www.statejobs.ny.gov"):
+        try:
+            r = S.get(f"https://{host}/robots.txt", timeout=30)
+            print(f"\n===== ROBOTS {host} {r.status_code}\n{r.text[:1500]}\n===== end")
+        except Exception as exc:
+            print(f"ROBOTS {host} failed {exc!r}")
+    r = get("https://www.governmentjobs.com/careers/colorado", "text/html")
+    if r is not None:
+        links = re.findall(r'href="(/careers/colorado/jobs/\d+/[^"]+)"', r.text)
+        print("GOVJOBS LINKS", len(links), links[:3])
+        if links:
+            d = get("https://www.governmentjobs.com" + links[0], "text/html")
+            if d is not None:
+                print("LDJSON", re.findall(r'application/ld\+json[^>]*>(.{0,600})', d.text, re.S)[:1])
+
+
 def workday():
     # list without location facets, as the nationwide read will do
     get("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", method="POST",
