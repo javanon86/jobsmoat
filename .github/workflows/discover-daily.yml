@@ -1,11 +1,17 @@
-name: Find more employer boards (daily)
+name: Find more employer boards (around the clock)
 
 # Searches one more slice of Common Crawl every night for employer job boards on the ten
 # hiring systems we read: newly published crawls first, then back through older crawls to
 # 2020. New boards are read by the next nationwide archive run (archive-national.yml).
 on:
+  # Four runs a day of about 4.5 hours each. The company-website search runs every time
+  # (each run visits different companies); the Common Crawl search runs twice a day, to go
+  # easy on Common Crawl's index server. New boards are read by the next nationwide run.
   schedule:
-    - cron: "41 0 * * *"   # finishes before the nationwide run at 06:23 UTC
+    - cron: "41 0 * * *"
+    - cron: "41 6 * * *"
+    - cron: "41 12 * * *"
+    - cron: "41 18 * * *"
   workflow_dispatch:
     inputs:
       mark_latest_done:
@@ -23,7 +29,9 @@ on:
 
 jobs:
   discover:
-    if: ${{ !github.event.inputs.only || github.event.inputs.only == 'crawls' }}
+    if: >-
+      ${{ (!github.event.inputs.only || github.event.inputs.only == 'crawls')
+          && github.event.schedule != '41 6 * * *' && github.event.schedule != '41 18 * * *' }}
     concurrency:
       group: discover-boards
       cancel-in-progress: false
