@@ -6,6 +6,7 @@
   jobsmoat-collect run --sources ats,email --dry-run --out jobs.json
   jobsmoat-collect run --sources ats --ats workday --shard 0/4   one slice of the Workday boards
   jobsmoat-collect discover-boards         find employer boards in Common Crawl (switched off)
+  jobsmoat-collect discover-more           daily: search older and new crawls for more boards
   jobsmoat-collect check-boards --ats greenhouse   count New York jobs; switch boards on or off
   jobsmoat-collect score "Journeyman Electrician"
   jobsmoat-collect export-rules            refresh web/data/moat-rules.json after editing the scorer
@@ -366,6 +367,50 @@ def cmd_discover_boards(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_discover_more(args, settings: Settings, cc=None) -> int:
+    """Daily: search the Common Crawl crawls not yet searched (newest first, then older
+    ones back to --since) for more employer boards, until --hours runs out. New boards
+    are read by the next nationwide run."""
+    from .discovery import CommonCrawl, crawl_year, harvest_one
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    ats_list = [a.strip() for a in args.ats.split(",")]
+    deadline = time.monotonic() + args.hours * 3600
+    cc = cc or CommonCrawl()
+    crawls = [c for c in cc.all_crawls() if crawl_year(c) >= args.since]
+    totals = {"searched": 0, "boards_seen": 0, "new_boards": 0}
+    with db.connect(settings.database_url) as conn:
+        if args.mark_latest_done:
+            for crawl in crawls[:args.mark_latest_done]:
+                for ats in ats_list:
+                    db.mark_crawl_done(conn, crawl, ats, 0, 0)
+            log.info("Marked %s as already searched", crawls[:args.mark_latest_done])
+            return 0
+        done = db.crawls_done(conn)
+        todo = [(c, a) for c in crawls for a in ats_list if (c, a) not in done]
+        log.info("%d crawl/system pairs left to search", len(todo))
+        for crawl, ats in todo:
+            if time.monotonic() > deadline:
+                log.info("Time is up; the rest waits for tomorrow")
+                break
+            before = db.count_boards(conn, ats)
+            counter, finished = harvest_one(cc, crawl, ats, deadline)
+            if counter:
+                db.add_board_candidates(conn, ats, dict(counter))
+            new = db.count_boards(conn, ats) - before
+            if finished:
+                db.mark_crawl_done(conn, crawl, ats, len(counter), new)
+                totals["searched"] += 1
+            totals["boards_seen"] += len(counter)
+            totals["new_boards"] += new
+            log.info("%s %s: %d boards seen, %d new%s", crawl, ats, len(counter), new,
+                     "" if finished else " (stopped early; searched again tomorrow)")
+    log.info("discover-more summary: %s", totals)
+    return 0
+
+
 def cmd_check_boards(args, settings: Settings) -> int:
     """Count New York jobs on boards not checked lately; switch each on when it has any."""
     from .discovery import check_boards, in_shard
@@ -489,6 +534,12 @@ STATS_QUERIES = {
     "Employer boards (found / checked / with New York jobs / on)": """select ats, count(*), count(checked_at),
                        count(*) filter (where ny_jobs > 0), count(*) filter (where enabled), coalesce(sum(ny_jobs), 0)
                        from employer_boards group by 1 order by 1""",
+    "New employer boards found per day, last 14 days (day / system / boards)": """select created_at::date, ats,
+                       count(*) from employer_boards where created_at > now() - interval '14 days'
+                       group by 1, 2 order by 1 desc, 3 desc""",
+    "Crawl search progress (crawls searched / boards seen / new boards)": """select
+                       count(distinct crawl), coalesce(sum(boards_found), 0), coalesce(sum(new_boards), 0)
+                       from discovery_crawls""",
     "Jobs by band": """select moat_band, count(*), round(avg(moat_score)) from jobs where is_active
                        group by 1 order by 3 desc""",
     "Jobs by source and scoring model": """select source, moat_model_version, count(*) from jobs where is_active
@@ -615,6 +666,13 @@ def main(argv=None) -> int:
     disc.add_argument("--ats", default="greenhouse,lever,ashby,workday,adp,paylocity,icims,oracle,workable,bamboohr")
     disc.add_argument("--crawls", type=int, default=2, help="how many recent monthly crawls to read")
     disc.set_defaults(func=cmd_discover_boards)
+    more = sub.add_parser("discover-more", help="daily: search more Common Crawl crawls for new boards")
+    more.add_argument("--ats", default="greenhouse,ashby,adp,paylocity,icims,oracle,workable,bamboohr,lever,workday")
+    more.add_argument("--hours", type=float, default=4.0, help="stop starting new searches after this long")
+    more.add_argument("--since", type=int, default=2020, help="oldest crawl year to search")
+    more.add_argument("--mark-latest-done", type=int, default=0,
+                      help="only record the newest N crawls as already searched, then stop")
+    more.set_defaults(func=cmd_discover_more)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")
     chk.add_argument("--ats", required=True, choices=["greenhouse", "lever", "ashby", "workday"])
     chk.add_argument("--shard", help="one slice, e.g. 0/4")

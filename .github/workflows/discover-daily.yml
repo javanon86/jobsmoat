@@ -1,0 +1,46 @@
+name: Find more employer boards (daily)
+
+# Searches one more slice of Common Crawl every night for employer job boards on the ten
+# hiring systems we read: newly published crawls first, then back through older crawls to
+# 2020. New boards are read by the next nationwide archive run (archive-national.yml).
+on:
+  schedule:
+    - cron: "41 0 * * *"   # finishes before the nationwide run at 06:23 UTC
+  workflow_dispatch:
+    inputs:
+      mark_latest_done:
+        description: "First run only: record the newest N crawls as already searched"
+        required: false
+        default: "0"
+      hours:
+        description: "Stop starting new searches after this many hours"
+        required: false
+        default: "4.5"
+
+concurrency:
+  group: discover-boards
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: collector/pyproject.toml
+      - run: pip install -e collector
+      - name: Record crawls already searched
+        if: ${{ github.event.inputs.mark_latest_done && github.event.inputs.mark_latest_done != '0' }}
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector discover-more --mark-latest-done ${{ github.event.inputs.mark_latest_done }}
+      - name: Search the next crawls
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m jobsmoat_collector discover-more --hours ${{ github.event.inputs.hours || '4.5' }}

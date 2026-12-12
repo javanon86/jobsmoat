@@ -1,11 +1,10 @@
-name: Discover employer boards (monthly)
+name: Discover employer boards (on demand)
 
 # 1. Find employer job boards captured by Common Crawl and store them switched off.
 # 2. Read each board once: boards with New York jobs are switched on for the daily run.
 #    Boards are re-checked every 30 days.
+# The nightly discover-daily.yml now does the searching; this stays for one-off runs.
 on:
-  schedule:
-    - cron: "23 6 3 * *"   # the 3rd of each month
   workflow_dispatch:
     inputs:
       skip_harvest:
@@ -20,6 +19,10 @@ on:
         description: "Skip the New York check after finding boards (true/false)"
         required: false
         default: "false"
+
+concurrency:
+  group: discover-boards
+  cancel-in-progress: false
 
 jobs:
   harvest:

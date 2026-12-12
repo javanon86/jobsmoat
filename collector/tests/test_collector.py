@@ -578,6 +578,47 @@ def test_board_discovery_and_complete_feeds_in_database():
     conn.close()
 
 
+def test_discover_more_searches_each_crawl_once_newest_first():
+    import argparse
+    from jobsmoat_collector import cli, db
+    from jobsmoat_collector.config import Settings
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists employer_boards, discovery_crawls cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    db.add_board_candidates(conn, "greenhouse", {"known": 2})
+
+    class FakeCC:
+        def __init__(self):
+            self.asked = []
+
+        def all_crawls(self):
+            return ["CC-MAIN-2026-49", "CC-MAIN-2026-44", "CC-MAIN-2019-51"]
+
+        def urls(self, crawl, pattern):
+            self.asked.append((crawl, pattern))
+            if "greenhouse" in pattern and crawl == "CC-MAIN-2026-44":
+                return iter(["https://boards.greenhouse.io/known/jobs/1", "https://boards.greenhouse.io/fresh/jobs/2"])
+            return iter([])
+
+    settings = Settings(database_url=os.environ["TEST_DATABASE_URL"])
+    base = dict(ats="greenhouse,ashby", hours=1.0, since=2020)
+    cc = FakeCC()
+    assert cli.cmd_discover_more(argparse.Namespace(**base, mark_latest_done=1), settings, cc=cc) == 0
+    assert cc.asked == []  # only recorded the newest crawl as searched
+    assert cli.cmd_discover_more(argparse.Namespace(**base, mark_latest_done=0), settings, cc=cc) == 0
+    assert {c for c, _ in cc.asked} == {"CC-MAIN-2026-44"}  # 2019 is older than --since
+    assert db.count_boards(conn, "greenhouse") == 2
+    row = conn.execute("select boards_found, new_boards from discovery_crawls "
+                       "where crawl = 'CC-MAIN-2026-44' and ats = 'greenhouse'").fetchone()
+    assert row == (2, 1)
+    cc.asked.clear()
+    cli.cmd_discover_more(argparse.Namespace(**base, mark_latest_done=0), settings, cc=cc)
+    assert cc.asked == []  # nothing left to search
+    conn.close()
+
+
 def test_board_client_stops_on_unreadable_robots_and_paces_workday(monkeypatch):
     import time as _time
     from jobsmoat_collector.sources import base as base_mod

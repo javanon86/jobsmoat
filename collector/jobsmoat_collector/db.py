@@ -220,11 +220,30 @@ def add_board_candidates(conn: psycopg.Connection, ats: str, counts: dict[str, i
         cur.executemany(
             "insert into employer_boards (ats, board_token, company_name, enabled, found_via, seen_pages) "
             "values (%s, %s, %s, false, 'common_crawl', %s) "
-            "on conflict (ats, board_token) do update set seen_pages = excluded.seen_pages",
+            "on conflict (ats, board_token) do update set seen_pages = "
+            "greatest(coalesce(employer_boards.seen_pages, 0), excluded.seen_pages)",
             rows,
         )
     conn.commit()
     return len(rows)
+
+
+def count_boards(conn: psycopg.Connection, ats: str) -> int:
+    return conn.execute("select count(*) from employer_boards where ats = %s", (ats,)).fetchone()[0]
+
+
+def crawls_done(conn: psycopg.Connection) -> set[tuple[str, str]]:
+    return {(r[0], r[1]) for r in conn.execute("select crawl, ats from discovery_crawls").fetchall()}
+
+
+def mark_crawl_done(conn: psycopg.Connection, crawl: str, ats: str, found: int, new: int) -> None:
+    conn.execute(
+        "insert into discovery_crawls (crawl, ats, boards_found, new_boards) values (%s, %s, %s, %s) "
+        "on conflict (crawl, ats) do update set boards_found = excluded.boards_found, "
+        "new_boards = excluded.new_boards, finished_at = now()",
+        (crawl, ats, found, new),
+    )
+    conn.commit()
 
 
 def boards_to_check(conn: psycopg.Connection, ats: str, stale_days: int, limit: int) -> list[Board]:

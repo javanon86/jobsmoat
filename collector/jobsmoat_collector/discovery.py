@@ -134,9 +134,13 @@ class CommonCrawl:
         log.warning("Common Crawl gave up on %s %s", url, params)
         return None
 
-    def latest_crawls(self, n: int) -> list[str]:
+    def all_crawls(self) -> list[str]:
+        """Every crawl the index server has, newest first (CC-MAIN-YYYY-WW)."""
         resp = self._get(f"{CC_INDEX}/collinfo.json", {})
-        return [c["id"] for c in (resp.json() if resp else [])[:n]]
+        return [c["id"] for c in (resp.json() if resp else [])]
+
+    def latest_crawls(self, n: int) -> list[str]:
+        return self.all_crawls()[:n]
 
     def urls(self, crawl: str, pattern: str) -> Iterable[str]:
         endpoint = f"{CC_INDEX}/{crawl}-index"
@@ -174,6 +178,25 @@ def harvest(ats_list: Iterable[str], crawls: int = 2, cc: Optional[CommonCrawl] 
             if on_found and counter:
                 on_found(ats, counter)
     return found
+
+
+def crawl_year(crawl: str) -> int:
+    m = re.match(r"CC-MAIN-(\d{4})-", crawl)
+    return int(m.group(1)) if m else 0
+
+
+def harvest_one(cc, crawl: str, ats: str, deadline: Optional[float] = None) -> tuple[Counter, bool]:
+    """Board IDs for one hiring system in one crawl. Stops early at `deadline`
+    (time.monotonic()); the second value says whether the whole crawl was read."""
+    counter: Counter = Counter()
+    for pattern in PATTERNS[ats]:
+        for url in cc.urls(crawl, pattern):
+            if deadline is not None and time.monotonic() > deadline:
+                return counter, False
+            tok = token_from_url(ats, url)
+            if tok:
+                counter[tok] += 1
+    return counter, True
 
 
 # ----------------------------------------------------------------------------- checking boards

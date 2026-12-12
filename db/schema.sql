@@ -80,6 +80,18 @@ alter table employer_boards add column if not exists seen_pages integer;
 alter table employer_boards add column if not exists created_at timestamptz not null default now();
 create index if not exists employer_boards_check_idx on employer_boards (ats, checked_at);
 
+-- Which Common Crawl crawls have been searched for each hiring system (`discover-more`,
+-- daily): newest crawls first, then back through older ones, so new boards keep coming.
+create table if not exists discovery_crawls (
+    crawl        text not null,
+    ats          text not null,
+    boards_found integer not null,
+    new_boards   integer not null,
+    finished_at  timestamptz not null default now(),
+    primary key (crawl, ats)
+);
+alter table discovery_crawls enable row level security;
+
 -- ---------------------------------------------------------------------------
 -- ingestion_runs: one row per source per collector run (for monitoring)
 -- ---------------------------------------------------------------------------
