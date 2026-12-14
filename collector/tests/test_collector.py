@@ -1259,3 +1259,84 @@ def test_read_capped_stops_large_or_slow_pages():
     assert len(read_capped(Resp(10), max_bytes=65536 * 3)) == 65536 * 3
     assert len(read_capped(Resp(2))) == 65536 * 2
     assert len(read_capped(Resp(10 ** 6), max_seconds=0)) == 65536
+
+
+def test_industry_codes_from_each_source():
+    from jobsmoat_collector.industry import from_naics, from_osm_kind, from_sic, from_title
+
+    assert from_naics("622110") == "620000" and from_naics("336111") == "320000" and from_naics("311") == "340000"
+    assert from_naics("111110") is None and from_naics("113310") == "110099" and from_naics("921") == "920000"
+    assert from_sic("7372") == "510000" and from_sic("7370") == "540099" and from_sic("5812") == "720000"
+    assert from_sic("3711") == "320000" and from_sic("2834") == "340000" and from_sic("6022") == "520000"
+    assert from_osm_kind("shop=hardware") == "440000" and from_osm_kind("amenity=restaurant") == "720000"
+    assert from_osm_kind("craft=plumber") == "230000" and from_osm_kind("healthcare=clinic") == "620000"
+    assert from_osm_kind("building=commercial") is None
+    assert from_title("Registered Nurse (RN) - ICU") == "620000" and from_title("Line Cook") == "720000"
+    assert from_title("CDL-A Truck Driver") == "480099" and from_title("Chief of Staff") is None
+
+
+def test_jolts_files_and_month_end():
+    from datetime import date
+    from jobsmoat_collector.jolts import data_files, last_business_day, parse_data, parse_series
+
+    series = parse_series(["series_id\tseasonal\tindustry_code\tstate_code\tarea_code\tsizeclass_code\t"
+                           "dataelement_code\tratelevel_code\tfootnote_codes\tbegin_year\tbegin_period\tend_year\t"
+                           "end_period\tseries_title\n",
+                           "JTS000000000000000JOL\tS\t000000\t00\t00000\t00\tJO\tL\t\t2000\tM12\t2026\tM10\t"
+                           "Job openings levels, Total nonfarm\n"])
+    assert series[0][:8] == ("JTS000000000000000JOL", "S", "000000", "00", "00000", "00", "JO", "L")
+    data = list(parse_data(["series_id\tyear\tperiod\tvalue\tfootnote_codes\n",
+                            "JTS000000000000000JOL       \t2026\tM10\t   7700\t\n",
+                            "JTS000000000000000JOL\t2026\tM13\t7600\t\n",
+                            "JTS000000000000000JOL\t2014\tM01\t4600\t\n"]))
+    assert data == [("JTS000000000000000JOL", date(2026, 10, 1), 7700.0, None)]
+    assert data_files('<a href="jt.data.0.Current">x</a> <a href="jt.data.1.AllItems">y</a>') == ["jt.data.1.AllItems"]
+    assert last_business_day(2026, 12) == date(2026, 12, 31) and last_business_day(2027, 1) == date(2027, 1, 29)
+
+
+def test_posting_facts_buckets_and_employer_industry():
+    import argparse
+    from datetime import date, datetime, timezone
+    from jobsmoat_collector import archive, cli, db
+    from jobsmoat_collector.config import Settings
+    from jobsmoat_collector.jolts import snapshot_buckets
+    from jobsmoat_collector.models import Job
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists posting_hashes, archive_chunks, job_buckets, employer_industry, "
+                 "employer_universe, company_boards, company_seeds, employer_boards cascade")
+    conn.commit()
+    db.apply_schema(conn)
+
+    def job(i, company, title, state="NY", country="US", score=40, band="moderate"):
+        return Job(source="greenhouse", source_job_id=f"acme:{i}", title=title, url="https://x", company=company,
+                   state=state, country=country, moat_score=score, moat_band=band)
+
+    d1 = datetime(2026, 12, 14, 7, tzinfo=timezone.utc)
+    d2 = datetime(2026, 12, 15, 7, tzinfo=timezone.utc)
+    archive.record(conn, "greenhouse", [job(1, "Acme Health Inc", "Registered Nurse"),
+                                        job(2, "Acme Health Inc", "Billing Clerk", score=20, band="exposed"),
+                                        job(3, "Mystery Co", "Chief of Staff"),
+                                        job(4, "Acme Health Inc", "Nurse", country="CA", state=None)], now=d1)
+    # next day: job 2 is gone, job 5 is new, jobs 1 and 3 unchanged
+    archive.record(conn, "greenhouse", [job(1, "Acme Health Inc", "Registered Nurse"),
+                                        job(3, "Mystery Co", "Chief of Staff"),
+                                        job(5, "Acme Health Inc", "Line Cook")], now=d2)
+    row = conn.execute("select first_seen, last_seen, company, title_industry from posting_hashes "
+                       "where source_job_id = 'acme:1'").fetchone()
+    assert row == (date(2026, 12, 14), date(2026, 12, 15), "Acme Health Inc", "620000")
+
+    conn.execute("insert into employer_universe (ein, name, naics, participants, plan_year) "
+                 "values ('123456789', 'ACME HEALTH INC', '622110', 2500, 2024)")
+    conn.commit()
+    assert cli.cmd_tag_industries(argparse.Namespace(sec_limit=0),
+                                  Settings(database_url=os.environ["TEST_DATABASE_URL"])) == 0
+    assert conn.execute("select name_key, jolts_industry, source, participants from employer_industry").fetchall() == \
+        [("acmehealth", "620000", "form5500", 2500)]
+
+    snapshot_buckets(conn, date(2026, 12, 15))
+    rows = conn.execute("select state, jolts_industry, industry_basis, size_band, openings, new_postings, "
+                        "closed_postings, exposed from job_buckets order by 2, 3").fetchall()
+    assert rows == [("NY", "620000", "employer", "500-4,999", 2, 1, 1, 1 - 1),
+                    ("NY", "unknown", "none", "unknown", 1, 0, 0, 0)]
+    conn.close()

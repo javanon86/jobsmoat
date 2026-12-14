@@ -62,7 +62,11 @@ def _gzip_lines(records: Iterable[dict]) -> tuple[bytes, int]:
 
 
 def read_chunk(data: bytes) -> list[dict]:
-    return [json.loads(line) for line in gzip.decompress(data).splitlines() if line.strip()]
+    try:
+        data = gzip.decompress(data)
+    except OSError:
+        pass  # already decompressed on the way out of storage
+    return [json.loads(line) for line in data.splitlines() if line.strip()]
 
 
 def _store(conn: psycopg.Connection, day: date, source: str, kind: str, rows: int, data: bytes, sink=None) -> None:
@@ -109,10 +113,16 @@ def record(conn: psycopg.Connection, source: str, jobs: list[Job], seen_ids: Ite
         _store(conn, now.date(), job_source, "postings", n, data, sink)
         with conn.cursor() as cur:
             cur.executemany(
-                "insert into posting_hashes (source, source_job_id, content_hash, archived_at) values (%s, %s, %s, %s) "
+                "insert into posting_hashes (source, source_job_id, content_hash, archived_at, first_seen, last_seen, "
+                "company, state, country, soc_code, moat_family, moat_score, moat_band, title_industry) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "on conflict (source, source_job_id) do update set content_hash = excluded.content_hash, "
-                "archived_at = excluded.archived_at",
-                [(job_source, j.source_job_id, hashes[j.source_job_id], now) for j in changed],
+                "archived_at = excluded.archived_at, last_seen = excluded.last_seen, "
+                "first_seen = coalesce(posting_hashes.first_seen, excluded.first_seen), company = excluded.company, "
+                "state = excluded.state, country = excluded.country, soc_code = excluded.soc_code, "
+                "moat_family = excluded.moat_family, moat_score = excluded.moat_score, "
+                "moat_band = excluded.moat_band, title_industry = excluded.title_industry",
+                [_facts(job_source, j, hashes[j.source_job_id], now) for j in changed],
             )
         archived += n
 
@@ -123,6 +133,32 @@ def record(conn: psycopg.Connection, source: str, jobs: list[Job], seen_ids: Ite
     return archived, len(seen)
 
 
+def _facts(source: str, j: Job, content_hash: str, now: datetime) -> tuple:
+    from .industry import from_title
+
+    return (source, j.source_job_id, content_hash, now, now.date(), now.date(), (j.company or "")[:200] or None,
+            j.state, j.country, j.soc_code, j.moat_family, j.moat_score, j.moat_band, from_title(j.title))
+
+
+def _job_source(run_label: str) -> str:
+    """The posting source a run's seen list belongs to: 'us-oracle' -> 'oracle'."""
+    return run_label[3:] if run_label.startswith("us-") else run_label
+
+
+SEEN_BATCH = 10000
+
+
+def mark_seen(conn: psycopg.Connection, source: str, ids: list[str], day) -> int:
+    """Record that these postings were open on `day` (their last_seen)."""
+    n = 0
+    with conn.cursor() as cur:
+        for i in range(0, len(ids), SEEN_BATCH):
+            cur.execute("update posting_hashes set last_seen = %s where source = %s and source_job_id = any(%s) "
+                        "and (last_seen is null or last_seen < %s)", (day, source, ids[i:i + SEEN_BATCH], day))
+            n += cur.rowcount
+    return n
+
+
 def write_seen_list(conn: psycopg.Connection, source: str, ids: Iterable[str], now: Optional[datetime] = None,
                     sink=None, commit: bool = True) -> int:
     now = now or datetime.now(timezone.utc)
@@ -130,6 +166,7 @@ def write_seen_list(conn: psycopg.Connection, source: str, ids: Iterable[str], n
     if ids:
         data, _ = _gzip_lines([{"v": ARCHIVE_VERSION, "seen_at": now.isoformat(), "run_source": source, "ids": ids}])
         _store(conn, now.date(), source, "seen", len(ids), data, sink)
+        mark_seen(conn, _job_source(source), ids, now.date())
         if commit:
             conn.commit()
     return len(ids)
@@ -183,6 +220,59 @@ def s3_putter(cfg: dict):
         client.put_object(Bucket=cfg["bucket"], Key=path, Body=data, ContentType="application/x-ndjson",
                           ContentEncoding="gzip")
     return put
+
+
+def s3_getter(cfg: dict):
+    import boto3
+
+    client = boto3.client("s3", endpoint_url=cfg["endpoint"], aws_access_key_id=cfg["key_id"],
+                          aws_secret_access_key=cfg["secret"], region_name=cfg["region"])
+
+    def get(path: str) -> bytes:
+        return client.get_object(Bucket=cfg["bucket"], Key=path)["Body"].read()
+    return get
+
+
+def backfill_facts(conn: psycopg.Connection, get, log_every: int = 50) -> tuple[int, int]:
+    """Fill posting facts (first and last seen, place, employer, moat) for postings archived
+    before posting_hashes kept them, from the archive's own chunks, oldest first."""
+    from .industry import from_title
+
+    chunks = conn.execute("select id, day, source, kind, data, path from archive_chunks "
+                          "order by day, kind, id").fetchall()
+    conn.commit()
+    facts = seen = 0
+    for n, (cid, day, source, kind, data, path) in enumerate(chunks, 1):
+        raw = data if data is not None else (get(path) if path else None)
+        if raw is None:
+            continue
+        records = read_chunk(bytes(raw))
+        if kind == "postings":
+            rows = [(source, r["source_job_id"], day, (r.get("company") or "")[:200] or None, r.get("state"),
+                     r.get("country"), r.get("soc_code"), r.get("moat_family"), r.get("moat_score"),
+                     r.get("moat_band"), from_title(r.get("title"))) for r in records if r.get("source_job_id")]
+            with conn.cursor() as cur:
+                cur.execute("create temporary table fact_load (source text, source_job_id text, day date, company text, "
+                            "state text, country text, soc_code text, moat_family text, moat_score smallint, "
+                            "moat_band text, title_industry text) on commit drop")
+                with cur.copy("copy fact_load from stdin") as cp:
+                    for r in rows:
+                        cp.write_row(r)
+                cur.execute(
+                    "update posting_hashes ph set first_seen = least(coalesce(ph.first_seen, f.day), f.day), "
+                    "last_seen = greatest(coalesce(ph.last_seen, f.day), f.day), company = f.company, "
+                    "state = f.state, country = f.country, soc_code = f.soc_code, moat_family = f.moat_family, "
+                    "moat_score = f.moat_score, moat_band = f.moat_band, title_industry = f.title_industry "
+                    "from (select distinct on (source, source_job_id) * from fact_load) f "
+                    "where ph.source = f.source and ph.source_job_id = f.source_job_id")
+                facts += cur.rowcount
+        else:
+            for rec in records:
+                seen += mark_seen(conn, _job_source(rec.get("run_source") or source), rec.get("ids") or [], day)
+        conn.commit()
+        if n % log_every == 0:
+            log.info("backfill: %d of %d chunks, %d postings filled, %d seen marks", n, len(chunks), facts, seen)
+    return facts, seen
 
 
 # ---------------------------------------------------------------------------

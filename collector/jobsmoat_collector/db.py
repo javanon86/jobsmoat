@@ -537,3 +537,57 @@ def review_posts(conn: psycopg.Connection, approve: list[int], reject: list[int]
     ).rowcount
     conn.commit()
     return a, r
+
+
+# ---------------------------------------------------------------------------
+# Industries (tag-industries)
+# ---------------------------------------------------------------------------
+
+def ciks_without_sic(conn: psycopg.Connection, limit: int) -> list[tuple[int, str]]:
+    """Public companies that lead to a board (or all, once those are done) with no SIC yet."""
+    return conn.execute(
+        "select s.id, s.cik from company_seeds s where s.cik is not null and s.sic is null "
+        "order by exists (select 1 from company_boards b where b.seed_id = s.id) desc, s.id limit %s",
+        (limit,)).fetchall()
+
+
+def set_sic(conn: psycopg.Connection, seed_id: int, sic: str) -> None:
+    conn.execute("update company_seeds set sic = %s where id = %s", (sic, seed_id))
+    conn.commit()
+
+
+def industry_inputs(conn: psycopg.Connection) -> dict[str, list[tuple]]:
+    """Name keys of employers we have postings or boards for, with what each source says."""
+    conn.execute("set local statement_timeout = '20min'")
+    out = {}
+    # every company name in postings and boards, as name keys
+    conn.execute("create temporary table our_keys on commit drop as "
+                 "select distinct jm_name_key(company) as k from posting_hashes where company is not null "
+                 "union select distinct jm_name_key(company_name) from employer_boards where company_name is not null")
+    conn.execute("delete from our_keys where k is null or k = ''")
+    linked = ("from company_seeds s join company_boards b on b.seed_id = s.id and b.found_how <> 'name_guess' "
+              "join employer_boards e on e.ats = b.ats and e.board_token = b.board_token ")
+    out["sec"] = conn.execute(
+        "select jm_name_key(e.company_name), s.sic " + linked + "where s.sic is not null "
+        "union select jm_name_key(s.name), s.sic from company_seeds s where s.sic is not null").fetchall()
+    out["osm"] = conn.execute(
+        "select jm_name_key(e.company_name), s.kind " + linked + "where s.source = 'osm' and s.kind is not null "
+        "union select jm_name_key(s.name), s.kind from company_seeds s join our_keys k on k.k = jm_name_key(s.name) "
+        "where s.source = 'osm' and s.kind is not null").fetchall()
+    out["form5500"] = conn.execute(
+        "select u.name_key, u.naics, u.participants from employer_universe u join our_keys k on k.k = u.name_key "
+        "order by u.participants desc").fetchall()
+    conn.commit()
+    return out
+
+
+def replace_employer_industry(conn: psycopg.Connection, rows: list[tuple]) -> int:
+    with conn.cursor() as cur:
+        cur.execute("set local statement_timeout = '20min'")
+        cur.execute("delete from employer_industry")
+        with cur.copy("copy employer_industry (name_key, jolts_industry, source, detail, participants) "
+                      "from stdin") as cp:
+            for r in rows:
+                cp.write_row(r)
+    conn.commit()
+    return len(rows)

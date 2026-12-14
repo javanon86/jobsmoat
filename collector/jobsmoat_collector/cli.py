@@ -526,6 +526,130 @@ def cmd_load_form5500(args, settings: Settings, session=None) -> int:
     return 0
 
 
+def cmd_tag_industries(args, settings: Settings, session=None) -> int:
+    """Give each employer a JOLTS industry: SEC SIC codes (fetched from EDGAR for public
+    companies), then Form 5500 NAICS codes, then OpenStreetMap business kinds."""
+    import os
+    from .industry import from_naics, from_osm_kind, from_sic
+    from .sources.base import make_session
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    session = session or make_session()
+    email = os.environ.get("SEC_CONTACT_EMAIL") or settings.usajobs_email
+    with db.connect(settings.database_url) as conn:
+        fetched = 0
+        if email and args.sec_limit:
+            for seed_id, cik in db.ciks_without_sic(conn, args.sec_limit):
+                time.sleep(0.15)  # the SEC asks for at most 10 requests a second
+                try:
+                    resp = session.get(f"https://data.sec.gov/submissions/CIK{cik}.json", timeout=30,
+                                       headers={"User-Agent": f"JobsMoat research {email}", "Accept": "application/json"})
+                except Exception as exc:
+                    log.warning("EDGAR %s: %s", cik, exc)
+                    continue
+                if resp.status_code == 429:
+                    log.warning("EDGAR is rate limiting us; stopping for today")
+                    break
+                sic = (resp.json().get("sic") or "") if resp.status_code == 200 else ""
+                db.set_sic(conn, seed_id, sic or "none")
+                fetched += 1
+            log.info("EDGAR: %d industry codes fetched", fetched)
+        inputs = db.industry_inputs(conn)
+        best: dict[str, tuple] = {}
+        sizes: dict[str, int] = {}
+        for key, naics, participants in inputs["form5500"]:
+            sizes.setdefault(key, participants)  # largest first
+        for source, rows, fn in (("osm", inputs["osm"], from_osm_kind),
+                                 ("form5500", [(k, n) for k, n, _ in inputs["form5500"]], from_naics),
+                                 ("sec", inputs["sec"], from_sic)):   # later sources win
+            for key, detail in rows:
+                code = fn(detail) if detail and detail != "none" else None
+                if key and code and (source != "form5500" or key not in best or best[key][1] != "form5500"):
+                    best[key] = (code, source, detail)
+        rows = [(k, code, src, str(detail)[:60], sizes.get(k)) for k, (code, src, detail) in best.items()]
+        by_source = Counter(r[2] for r in rows)
+        log.info("Employer industries: %d (%s)", db.replace_employer_industry(conn, rows),
+                 ", ".join(f"{k} {n}" for k, n in by_source.most_common()))
+    return 0
+
+
+def cmd_load_jolts(args, settings: Settings, session=None) -> int:
+    """Load JOLTS series and data (2015 on) from BLS's flat files."""
+    import os
+    from . import jolts
+    from .sources.base import make_session
+
+    if not settings.database_url:
+        log.error("DATABASE_URL is not set")
+        return 2
+    email = os.environ.get("SEC_CONTACT_EMAIL") or settings.usajobs_email
+    session = session or make_session()
+    headers = {"User-Agent": f"JobsMoat research {email}", "Accept": "text/plain,text/html,*/*"}
+
+    def fetch(name: str) -> str:
+        resp = session.get(jolts.BLS_JT + name, headers=headers, timeout=300)
+        resp.raise_for_status()
+        return resp.text
+
+    series = jolts.parse_series(fetch("jt.series").splitlines())
+    files = jolts.data_files(fetch(""))
+    log.info("JOLTS: %d series; data files %s", len(series), files)
+    with db.connect(settings.database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("set local statement_timeout = '20min'")
+            cur.execute("create temporary table js on commit drop as select * from jolts_series limit 0")
+            with cur.copy("copy js from stdin") as cp:
+                for r in series:
+                    cp.write_row(r)
+            cur.execute("insert into jolts_series select distinct on (series_id) * from js on conflict (series_id) "
+                        "do update set title = excluded.title")
+        conn.commit()
+        total = 0
+        for name in files[:1]:
+            rows = list(jolts.parse_data(fetch(name).splitlines()))
+            for i in range(0, len(rows), 50000):
+                with conn.cursor() as cur:
+                    cur.execute("set local statement_timeout = '20min'")
+                    cur.execute("create temporary table jd on commit drop as select * from jolts_data limit 0")
+                    with cur.copy("copy jd from stdin") as cp:
+                        for r in rows[i:i + 50000]:
+                            cp.write_row(r)
+                    cur.execute("insert into jolts_data select distinct on (series_id, period) * from jd "
+                                "on conflict (series_id, period) do update set value = excluded.value, "
+                                "footnote = excluded.footnote")
+                conn.commit()
+            total += len(rows)
+        latest = conn.execute("select max(period) from jolts_data").fetchone()[0]
+        log.info("JOLTS: %d data points since %d, latest month %s", total, jolts.FIRST_YEAR, latest)
+    return 0
+
+
+def cmd_snapshot_buckets(args, settings: Settings) -> int:
+    """Our openings in JOLTS's buckets for a day (default: today, after the nationwide run)."""
+    from . import jolts
+
+    day = date.fromisoformat(args.day) if args.day else datetime.now(timezone.utc).date()
+    with db.connect(settings.database_url) as conn:
+        n = jolts.snapshot_buckets(conn, day)
+        total = conn.execute("select coalesce(sum(openings), 0) from job_buckets where day = %s", (day,)).fetchone()[0]
+    log.info("Buckets for %s: %d rows, %d US openings", day, n, total)
+    return 0
+
+
+def cmd_backfill_facts(args, settings: Settings) -> int:
+    """One-off: fill posting facts for postings archived before they were kept."""
+    from . import archive
+
+    cfg = archive.storage_from_env()
+    get = archive.s3_getter(cfg) if cfg else (lambda path: None)
+    with db.connect(settings.database_url) as conn:
+        facts, seen = archive.backfill_facts(conn, get)
+    log.info("Backfill: %d postings filled, %d seen marks", facts, seen)
+    return 0
+
+
 def cmd_check_boards(args, settings: Settings) -> int:
     """Count New York jobs on boards not checked lately; switch each on when it has any."""
     from .discovery import check_boards, in_shard
@@ -666,6 +790,28 @@ STATS_QUERIES = {
                        b as (select distinct jm_name_key(company_name) k from employer_boards)
                        select band, count(*), count(b.k), round(100.0 * count(b.k) / nullif(count(*), 0), 1)
                        from u left join b on b.k = u.name_key group by 1 order by 1""",
+    "US openings today by JOLTS industry (industry / openings / % from employer or source / avg moat / % exposed)": """
+                       with d as (select max(day) d from job_buckets)
+                       select b.jolts_industry, sum(openings),
+                              round(100.0 * sum(openings) filter (where industry_basis in ('employer', 'source'))
+                                    / nullif(sum(openings), 0), 0),
+                              round(sum(avg_moat * scored) / nullif(sum(scored), 0), 1),
+                              round(100.0 * sum(exposed) / nullif(sum(scored), 0), 1)
+                       from job_buckets b, d where b.day = d.d group by 1 order by 2 desc""",
+    "US openings today by firm size (size / openings)": """
+                       with d as (select max(day) d from job_buckets)
+                       select size_band, sum(openings) from job_buckets b, d where b.day = d.d group by 1 order by 1""",
+    "Openings vs JOLTS, latest JOLTS month (industry / JOLTS thousands, SA / ours that month-end / ours as %)": """
+                       with m as (select max(period) p from jolts_data jd join jolts_series js using (series_id)
+                                  where js.dataelement_code = 'JO' and js.industry_code = '000000'),
+                       j as (select js.industry_code ind, jd.value from jolts_data jd join jolts_series js using (series_id), m
+                             where jd.period = m.p and js.seasonal = 'S' and js.state_code = '00'
+                               and js.sizeclass_code = '00' and js.dataelement_code = 'JO' and js.ratelevel_code = 'L'),
+                       o as (select jolts_industry ind, sum(openings) n from job_buckets
+                             where day = (select max(day) from job_buckets, m where day < (m.p + interval '1 month'))
+                             group by 1)
+                       select j.ind, j.value, o.n, round(100.0 * o.n / nullif(j.value * 1000, 0), 1)
+                       from j left join o on o.ind = j.ind order by j.value desc""",
     "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
     "Public companies linked to a board (tickers / confirmed by website or name)": """select
                        count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
@@ -816,6 +962,16 @@ def main(argv=None) -> int:
     lf = sub.add_parser("load-form5500", help="load Form 5500 employers (the frame for coverage and weighting)")
     lf.add_argument("--years", default="2023,2024", help="plan years, oldest first")
     lf.set_defaults(func=cmd_load_form5500)
+    ti = sub.add_parser("tag-industries", help="give each employer a JOLTS industry (SEC, Form 5500, OSM)")
+    ti.add_argument("--sec-limit", type=int, default=3000, help="public companies to look up on EDGAR this run")
+    ti.set_defaults(func=cmd_tag_industries)
+    lj = sub.add_parser("load-jolts", help="load JOLTS series and data from BLS")
+    lj.set_defaults(func=cmd_load_jolts)
+    sb = sub.add_parser("snapshot-buckets", help="count today's US openings in JOLTS's buckets")
+    sb.add_argument("--day", help="YYYY-MM-DD (default today; right only for the day just collected)")
+    sb.set_defaults(func=cmd_snapshot_buckets)
+    bf = sub.add_parser("backfill-facts", help="one-off: posting facts for postings archived before Dec 15")
+    bf.set_defaults(func=cmd_backfill_facts)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")
     chk.add_argument("--ats", required=True, choices=["greenhouse", "lever", "ashby", "workday"])
     chk.add_argument("--shard", help="one slice, e.g. 0/4")

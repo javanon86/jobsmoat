@@ -306,3 +306,74 @@ create table if not exists employer_universe (
 create index if not exists employer_universe_name_key_idx on employer_universe (name_key);
 alter table employer_universe enable row level security;
 create index if not exists employer_boards_name_key_idx on employer_boards (jm_name_key(company_name));
+
+-- ---------------------------------------------------------------------------
+-- Facts about each archived posting, for counting openings like JOLTS does: when it was
+-- first and last seen open, where, the employer, and its AI exposure (moat). Kept up to date
+-- by archive.record (new and changed postings) and write_seen_list (every posting seen).
+alter table posting_hashes add column if not exists first_seen  date;
+alter table posting_hashes add column if not exists last_seen   date;
+alter table posting_hashes add column if not exists company     text;
+alter table posting_hashes add column if not exists state       text;
+alter table posting_hashes add column if not exists country     text;
+alter table posting_hashes add column if not exists soc_code    text;
+alter table posting_hashes add column if not exists moat_family text;
+alter table posting_hashes add column if not exists moat_score  smallint;
+alter table posting_hashes add column if not exists moat_band   text;
+alter table posting_hashes add column if not exists title_industry text;  -- a guess from the title
+create index if not exists posting_hashes_last_seen_idx on posting_hashes (last_seen);
+
+-- SEC industry code for public companies (EDGAR), filled by tag-industries
+alter table company_seeds add column if not exists sic text;
+
+-- Each employer's JOLTS industry (by name key), from the best source we have.
+create table if not exists employer_industry (
+    name_key      text primary key,
+    jolts_industry text not null,
+    source        text not null check (source in ('sec', 'form5500', 'osm')),
+    detail        text,          -- the SIC, NAICS or OSM kind it came from
+    participants  integer,       -- Form 5500 headcount where matched (firm size)
+    updated_at    timestamptz not null default now()
+);
+alter table employer_industry enable row level security;
+
+-- JOLTS from BLS (jt.series and jt.data files), loaded by load-jolts.
+create table if not exists jolts_series (
+    series_id      text primary key,
+    seasonal       text,
+    industry_code  text,
+    state_code     text,
+    area_code      text,
+    sizeclass_code text,
+    dataelement_code text,
+    ratelevel_code text,
+    title          text
+);
+create table if not exists jolts_data (
+    series_id text not null,
+    period    date not null,     -- the month (first day)
+    value     numeric,
+    footnote  text,
+    primary key (series_id, period)
+);
+alter table jolts_series enable row level security;
+alter table jolts_data enable row level security;
+
+-- Our openings by JOLTS bucket, each day after the nationwide run: US postings seen open
+-- that day, by state, JOLTS industry, firm size and how the industry was known, with AI
+-- exposure. Month-end days line up with JOLTS's reference date (last business day).
+create table if not exists job_buckets (
+    day            date not null,
+    state          text not null,
+    jolts_industry text not null,      -- 'unknown' when neither employer nor title tells
+    industry_basis text not null,      -- employer | source | title | none
+    size_band      text not null,      -- Form 5500 headcount band, or 'unknown'
+    openings       integer not null,
+    new_postings   integer not null,   -- first seen that day
+    closed_postings integer not null,  -- last seen the day before, gone that day
+    scored         integer not null,
+    avg_moat       numeric(5,1),
+    exposed        integer not null,   -- moat band 'exposed'
+    primary key (day, state, jolts_industry, industry_basis, size_band)
+);
+alter table job_buckets enable row level security;
