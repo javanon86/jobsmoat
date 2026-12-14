@@ -26,6 +26,7 @@ import logging
 from collections import Counter
 import sys
 import time
+import zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -247,7 +248,10 @@ def cmd_archive_upload(args, settings: Settings) -> int:
 NATIONAL_ATS = ("greenhouse", "lever", "ashby", "adp", "paylocity", "icims", "oracle", "workable", "bamboohr", "workday",
                 "smartrecruiters", "careersite")
 NATIONAL_FEEDS = ("usajobs",)
-RATE_LIMIT_PAUSE = 60   # seconds to wait after a 429 before the next board
+RATE_LIMIT_PAUSE = 60
+# seconds between requests to one host in the nationwide run, where the default 1.2 s is
+# too quick for a system whose boards all share one API (Workable rate-limited us on Dec 14)
+NATIONAL_PAUSE = {"workable": 3.0}   # seconds to wait after a 429 before the next board
 RATE_LIMIT_STOP = 10    # rate limits in one run before giving up until the next night
 
 
@@ -289,10 +293,13 @@ def cmd_archive_national(args, settings: Settings) -> int:
     if args.ats == "workday" and shard is None:
         shard = (datetime.now(timezone.utc).weekday(), 7)  # each board about once a week
     boards = [b for b in db.boards_for_archive(conn, args.ats) if in_shard(f"{b.ats}/{b.token}", shard)]
+    # a different order each day: if a rate limit stops the run, other boards go unread tomorrow
+    today = datetime.now(timezone.utc).date().isoformat()
+    boards.sort(key=lambda b: zlib.crc32(f"{today}/{b.token}".encode()))
     if args.limit:
         boards = boards[: args.limit]
     label = f"us-{args.ats}"
-    client = BoardClient()
+    client = BoardClient(pause=NATIONAL_PAUSE.get(args.ats, 1.2))
     buffer: list[Job] = []
     seen: set[str] = set()
     touched: set[str] = set()  # careersite: known job pages not read again tonight
@@ -307,7 +314,9 @@ def cmd_archive_national(args, settings: Settings) -> int:
             failed += 1
             log.warning("%s/%s skipped: %s", board.ats, board.token, exc)
             db.record_board_check(conn, board, None, 0, None, f"blocked: {exc}"[:500])
-            if "429" in str(exc) or "unavailable" in str(exc):
+            # a 429 means slow down; an unreadable robots.txt only counts where every board
+            # shares one host (Workday), not when one of Oracle's or iCIMS's many hosts is down
+            if "429" in str(exc) or ("unavailable" in str(exc) and args.ats == "workday"):
                 rate_limited += 1
                 limit_hits += 1
                 if rate_limited >= 3 or limit_hits >= RATE_LIMIT_STOP:

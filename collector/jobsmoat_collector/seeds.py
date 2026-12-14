@@ -211,7 +211,7 @@ GUESS_URLS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{slug}",
     "lever": "https://api.lever.co/v0/postings/{slug}?mode=json&limit=1",
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}",
-    "workable": "https://apply.workable.com/api/v1/widget/accounts/{slug}",
+    # Workable is left out: its one API also serves the nightly read, which name lookups crowd out
     "bamboohr": "https://{slug}.bamboohr.com/careers/list",
 }
 
