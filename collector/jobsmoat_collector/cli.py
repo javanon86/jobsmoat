@@ -458,27 +458,28 @@ def cmd_find_company_boards(args, settings: Settings, client=None, session=None)
         shard = _parse_shard(args.shard) if getattr(args, "shard", None) else None
         todo = db.seeds_to_check(conn, args.limit, shard=shard)
         conn.commit()
-        for seed in todo:
-            if time.monotonic() > deadline:
-                log.info("Time is up; the rest waits for tomorrow")
-                break
-            try:
-                found = seedmod.find_for_seed(client, seed, skip, guess=not args.no_guess)
-                result = f"found {len(found)}" if found else "none"
-            except Exception as exc:
-                found, result = [], f"error: {type(exc).__name__}"
-            try:
+    # the database pooler allows few sessions: connect only to store each company's result
+    for seed in todo:
+        if time.monotonic() > deadline:
+            log.info("Time is up; the rest waits for tomorrow")
+            break
+        try:
+            found = seedmod.find_for_seed(client, seed, skip, guess=not args.no_guess)
+            result = f"found {len(found)}" if found else "none"
+        except Exception as exc:
+            found, result = [], f"error: {type(exc).__name__}"
+        try:
+            with db.connect(settings.database_url) as conn:
                 new = db.record_seed(conn, seed, found, result)
-            except Exception as exc:  # e.g. a lock held by a schema change: skip this company today
-                conn.rollback()
-                log.warning("%s: could not store (%s); checked again tomorrow", seed["name"], type(exc).__name__)
-                continue
-            totals["companies"] += 1
-            totals["with_board"] += bool(found)
-            totals["boards"] += len(found)
-            totals["new_boards"] += new
-            if new:
-                log.info("%s: %s", seed["name"], ", ".join(f"{a}/{t} ({h})" for a, t, h in found))
+        except Exception as exc:  # e.g. a lock or a full pool: skip this company today
+            log.warning("%s: could not store (%s); checked again tomorrow", seed["name"], type(exc).__name__)
+            continue
+        totals["companies"] += 1
+        totals["with_board"] += bool(found)
+        totals["boards"] += len(found)
+        totals["new_boards"] += new
+        if new:
+            log.info("%s: %s", seed["name"], ", ".join(f"{a}/{t} ({h})" for a, t, h in found))
     log.info("find-company-boards summary: %s", totals)
     return 0
 

@@ -1241,3 +1241,21 @@ def test_company_site_with_job_markup_becomes_a_careersite_board():
             return pages.get(url)
 
     assert scan_website(FakeClient(), "https://acme.com/") == {("careersite", "https://acme.com/careers")}
+
+
+def test_read_capped_stops_large_or_slow_pages():
+    from jobsmoat_collector.sources.ats_boards import read_capped
+
+    class Resp:
+        encoding = "utf-8"
+
+        def __init__(self, n):
+            self.n = n
+
+        def iter_content(self, size):
+            for _ in range(self.n):
+                yield b"x" * size
+
+    assert len(read_capped(Resp(10), max_bytes=65536 * 3)) == 65536 * 3
+    assert len(read_capped(Resp(2))) == 65536 * 2
+    assert len(read_capped(Resp(10 ** 6), max_seconds=0)) == 65536

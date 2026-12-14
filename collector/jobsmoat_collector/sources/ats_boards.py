@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Iterable, Optional
 from urllib.parse import urlparse
@@ -289,16 +290,21 @@ class BoardClient:
         if not self.robots.allowed(url):
             raise BoardBlocked(f"robots.txt disallows {url}")
         self.robots.wait(url, self.pause)
-        resp = self.session.request(method, url, timeout=40, **kw)
         if raw:
-            if resp.status_code in (401, 403, 429):
-                raise BoardBlocked(f"{resp.status_code} from {url}")
-            if resp.status_code == 404:
-                return None
-            resp.raise_for_status()
-            if re.search(r"captcha|cf-challenge|are you a robot", resp.text[:5000], re.I):
+            resp = self.session.request(method, url, timeout=(15, 30), stream=True, **kw)
+            try:
+                if resp.status_code in (401, 403, 429):
+                    raise BoardBlocked(f"{resp.status_code} from {url}")
+                if resp.status_code == 404:
+                    return None
+                resp.raise_for_status()
+                text = read_capped(resp)
+            finally:
+                resp.close()
+            if re.search(r"captcha|cf-challenge|are you a robot", text[:5000], re.I):
                 raise BoardBlocked(f"challenge page from {url}")
-            return resp.text
+            return text
+        resp = self.session.request(method, url, timeout=40, **kw)
         if resp.status_code in (401, 403, 429) or "json" not in (resp.headers.get("content-type") or ""):
             if resp.status_code == 404:
                 return None
@@ -317,6 +323,21 @@ class BoardClient:
     def get_text(self, url, **kw):
         """An HTML page (for systems without a JSON list)."""
         return self.request("GET", url, raw=True, **kw)
+
+
+RAW_MAX_BYTES = 15_000_000   # a page larger than this is cut off
+RAW_MAX_SECONDS = 90         # a server that sends a page very slowly is cut off too
+
+
+def read_capped(resp, max_bytes: int = RAW_MAX_BYTES, max_seconds: float = RAW_MAX_SECONDS) -> str:
+    """A response body read with a size and total-time limit, so no website can stall a run."""
+    start, chunks, size = time.monotonic(), [], 0
+    for chunk in resp.iter_content(65536):
+        chunks.append(chunk)
+        size += len(chunk)
+        if size >= max_bytes or time.monotonic() - start > max_seconds:
+            break
+    return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
 
 
 def fetch_board(client: BoardClient, board: Board, known: frozenset = frozenset(),
