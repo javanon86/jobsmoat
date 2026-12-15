@@ -27,7 +27,7 @@ from collections import Counter
 import sys
 import time
 import zlib
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -37,7 +37,7 @@ from .models import Job
 from .index import score_job
 from .normalize import US_STATES, finalize
 from .sources.adzuna import AdzunaSource
-from .sources.ats_boards import ATSBoardsSource
+from .sources.ats_boards import ATSBoardsSource, Board
 from .sources.email_alerts import EmailAlertsSource
 from .sources.gov import NYCJobsSource, StateJobsSource
 from .sources.usajobs import USAJobsSource
@@ -255,6 +255,22 @@ NATIONAL_PAUSE = {"workable": 3.0}   # seconds to wait after a 429 before the ne
 RATE_LIMIT_STOP = 10    # rate limits in one run before giving up until the next night
 
 
+_US = ("US", "USA", "United States")
+
+
+def _board_read(board, jobs: list) -> tuple:
+    """One board's complete read tonight, for the same-employer index: its open jobs, how
+    many in the US, and whether a cap cut the list short (then it is left out)."""
+    from .sources.ats_boards import WORKDAY_MAX_LIST
+
+    companies = Counter(j.company for j in jobs if j.company)
+    company = companies.most_common(1)[0][0] if companies else board.company_name
+    capped = (board.ats == "workday" and len(jobs) >= WORKDAY_MAX_LIST) or board.ats == "careersite"
+    us = sum(1 for j in jobs if (j.country or "US") in _US)
+    return (datetime.now(timezone.utc).date(), board.ats, board.token, (company or "")[:200] or None,
+            len(jobs), us, capped)
+
+
 def _archive_feed(args, settings: Settings, conn, put) -> int:
     """Nationwide government feeds: read in full, archive, never touch the jobs table."""
     from . import archive
@@ -269,6 +285,9 @@ def _archive_feed(args, settings: Settings, conn, put) -> int:
     for i in range(0, len(jobs), args.chunk):
         saved += archive.record(conn, label, jobs[i:i + args.chunk], sink=put, write_seen=False)[0]
     archive.write_seen_list(conn, label, (j.source_job_id for j in jobs), sink=put)
+    if jobs:
+        db.save_board_reads(conn, [_board_read(Board(ats=args.ats, token="all", company_name="US federal government"),
+                                               jobs)])
     states = len({j.state for j in jobs if j.state})
     log.info("%s: %d jobs seen across %d states, %d new or changed postings archived", label, len(jobs), states, saved)
     return 0
@@ -307,6 +326,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
     conn.commit()  # no open transaction while boards are read
     saved = read = failed = 0
     rate_limited = limit_hits = 0
+    reads: list[tuple] = []   # each board read in full tonight: the same-employer index
     for board in boards:
         try:
             jobs = score_all(fetch_board(client, board, known, touched, ny_only=False, details=args.ats != "workday"))
@@ -332,6 +352,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
             continue
         read += 1
         rate_limited = 0
+        reads.append(_board_read(board, jobs))
         jobs = [j for j in jobs if j.source_job_id not in seen]  # same posting on two boards: once
         companies = Counter(j.company for j in jobs if j.company)
         # also counts as the board's New York check, so it stays switched on or off correctly
@@ -346,6 +367,7 @@ def cmd_archive_national(args, settings: Settings) -> int:
         saved += archive.record(conn, label, buffer, sink=put, write_seen=False)[0]
     seen |= touched
     archive.write_seen_list(conn, label, seen, sink=put)
+    db.save_board_reads(conn, reads)
     log.info("%s: %d boards read, %d failed, %d jobs seen, %d new or changed postings archived",
              label, read, failed, len(seen), saved)
     return 0
@@ -673,6 +695,57 @@ def cmd_snapshot_buckets(args, settings: Settings) -> int:
     return 0
 
 
+INDEX_LINKS_SQL = """
+with r as (
+    select b.day, b.ats, b.board_token, b.open_jobs, b.open_us,
+           case when b.ats = 'usajobs' then '910000' else coalesce(ei.jolts_industry, 'unknown') end as ind
+    from board_reads b left join employer_industry ei on ei.name_key = jm_name_key(b.company)
+    where not b.capped
+), p as (
+    select t.day, t.ind, t.open_us as us_t, y.open_us as us_y,
+           t.open_jobs - t.open_us as f_t, y.open_jobs - y.open_us as f_y
+    from r t join r y on y.ats = t.ats and y.board_token = t.board_token and y.day = t.day - 1
+)
+select day, 'US', count(*), sum(us_y), sum(us_t) from p group by day
+union all select day, 'outside US', count(*), sum(f_y), sum(f_t) from p group by day
+union all select day, ind, count(*), sum(us_y), sum(us_t) from p group by day, ind
+"""
+
+
+def build_index(conn) -> int:
+    """Chain each day's same-employer links into an index, 100 on the first day."""
+    links = conn.execute(INDEX_LINKS_SQL).fetchall()
+    by_segment: dict[str, list] = {}
+    for day, seg, boards, prev, now in links:
+        by_segment.setdefault(seg, []).append((day, boards, int(prev or 0), int(now or 0)))
+    rows = []
+    for seg, items in by_segment.items():
+        items.sort()
+        level = 100.0
+        first = items[0][0]
+        rows.append((first - timedelta(days=1), seg, 0, 0, 0, None, 100.0))
+        for day, boards, prev, now in items:
+            link = now / prev if prev else None
+            if link is not None:
+                level *= link
+            rows.append((day, seg, boards, prev, now, round(link, 5) if link is not None else None, round(level, 3)))
+    with conn.cursor() as cur:
+        cur.execute("delete from employer_index")
+        cur.executemany("insert into employer_index (day, segment, boards, open_prev, open_now, link, index_value) "
+                        "values (%s, %s, %s, %s, %s, %s, %s)", rows)
+    conn.commit()
+    return len(rows)
+
+
+def cmd_build_index(args, settings: Settings) -> int:
+    with db.connect(settings.database_url) as conn:
+        n = build_index(conn)
+        last = conn.execute("select day, index_value, boards from employer_index where segment = 'US' "
+                            "order by day desc limit 1").fetchone()
+    log.info("Same-employer index: %d rows; latest US %s", n, last)
+    return 0
+
+
 def cmd_backfill_facts(args, settings: Settings) -> int:
     """One-off: fill posting facts for postings archived before they were kept."""
     from . import archive
@@ -883,6 +956,17 @@ STATS_QUERIES = {
                        where js.seasonal = 'S' and js.industry_code = '000000' and js.state_code = '00'
                          and js.sizeclass_code = '00' and jd.period >= (select max(period) from jolts_data) - interval '12 months'
                        group by 1 order by 1""",
+    "Same-employer index, last 14 days (day / US index / US boards / outside-US index)": """
+                       select u.day, u.index_value, u.boards, o.index_value from employer_index u
+                       left join employer_index o on o.day = u.day and o.segment = 'outside US'
+                       where u.segment = 'US' order by u.day desc limit 14""",
+    "Same-employer index by sector, US jobs (industry / index now / change over the last 7 days, % / boards)": """
+                       with l as (select segment, max(day) d from employer_index group by 1)
+                       select e.segment, e.index_value,
+                              round(100.0 * (e.index_value / nullif(w.index_value, 0) - 1), 1), e.boards
+                       from employer_index e join l on l.segment = e.segment and l.d = e.day
+                       left join employer_index w on w.segment = e.segment and w.day = e.day - 7
+                       where e.segment not in ('US', 'outside US') order by e.boards desc""",
     "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
     "Public companies linked to a board (tickers / confirmed by website or name)": """select
                        count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
@@ -1043,6 +1127,8 @@ def main(argv=None) -> int:
     sb = sub.add_parser("snapshot-buckets", help="count today's US openings in JOLTS's buckets")
     sb.add_argument("--day", help="YYYY-MM-DD (default today; right only for the day just collected)")
     sb.set_defaults(func=cmd_snapshot_buckets)
+    bi = sub.add_parser("build-index", help="same-employer index from each night's complete board reads")
+    bi.set_defaults(func=cmd_build_index)
     bf = sub.add_parser("backfill-facts", help="one-off: posting facts for postings archived before Dec 15")
     bf.set_defaults(func=cmd_backfill_facts)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")

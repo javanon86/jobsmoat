@@ -1418,3 +1418,35 @@ def test_schema_update_skips_statements_already_applied():
     assert "add constraint employer_boards_ats_check" not in sql
     db.apply_schema(conn)  # a second run is harmless
     conn.close()
+
+
+def test_same_employer_index_links_only_boards_read_both_days():
+    from datetime import date
+    from jobsmoat_collector import cli, db
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    conn.execute("drop table if exists board_reads, employer_index, employer_industry cascade")
+    conn.commit()
+    db.apply_schema(conn)
+    d1, d2, d3 = date(2026, 12, 15), date(2026, 12, 16), date(2026, 12, 17)
+    db.save_board_reads(conn, [
+        (d1, "greenhouse", "acme", "Acme Health", 100, 90, False),
+        (d1, "greenhouse", "beta", "Beta", 50, 50, False),
+        (d2, "greenhouse", "acme", "Acme Health", 110, 99, False),   # +10% US
+        (d2, "greenhouse", "new", "Newco", 500, 500, False),         # new board: not linked
+        (d3, "greenhouse", "acme", "Acme Health", 99, 90, False),
+        (d3, "greenhouse", "beta", "Beta", 60, 60, False),           # beta missed d2: not linked
+        (d3, "greenhouse", "new", "Newco", 450, 450, False),
+        (d3, "careersite", "x", "X", 5, 5, True),                    # capped: left out
+    ])
+    conn.execute("insert into employer_industry (name_key, jolts_industry, source) values ('acmehealth', '620000', 'sec')")
+    conn.commit()
+    cli.build_index(conn)
+    us = conn.execute("select day, boards, index_value from employer_index where segment = 'US' order by day").fetchall()
+    assert [(d, b) for d, b, _ in us] == [(d1, 0), (d2, 1), (d3, 2)]
+    assert float(us[1][2]) == 110.0
+    # d3: acme 99 -> 90, newco 500 -> 450: 540 / 599
+    assert abs(float(us[2][2]) - 110.0 * 540 / 599) < 0.01
+    health = conn.execute("select index_value from employer_index where segment = '620000' order by day").fetchall()
+    assert [round(float(h[0]), 3) for h in health] == [100.0, 110.0, round(110.0 * 90 / 99, 3)]
+    conn.close()

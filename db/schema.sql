@@ -396,3 +396,32 @@ create table if not exists job_buckets (
     primary key (day, state, jolts_industry, industry_basis, size_band)
 );
 alter table job_buckets enable row level security;
+
+
+-- ---------------------------------------------------------------------------
+-- Same-employer index. Each board read in full in a nightly run, with its open jobs that
+-- night (board_reads); each day's index links only boards read in full on both that day
+-- and the day before, so new boards, boards that failed or were cut short, and runs that
+-- stopped early never move it (employer_index, built by build-index after each run).
+create table if not exists board_reads (
+    day         date not null,
+    ats         text not null,
+    board_token text not null,
+    company     text,
+    open_jobs   integer not null,
+    open_us     integer not null,
+    capped      boolean not null default false,  -- list cut short by a cap: left out
+    primary key (day, ats, board_token)
+);
+alter table board_reads enable row level security;
+create table if not exists employer_index (
+    day        date not null,
+    segment    text not null,     -- 'US', 'outside US', or a JOLTS industry code (US jobs)
+    boards     integer not null,  -- boards in both days' reads
+    open_prev  integer not null,
+    open_now   integer not null,
+    link       numeric(8,5),      -- open_now / open_prev
+    index_value numeric(9,3),     -- chained, 100 on the first day
+    primary key (day, segment)
+);
+alter table employer_index enable row level security;

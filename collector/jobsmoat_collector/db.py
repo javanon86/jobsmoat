@@ -671,3 +671,20 @@ def replace_employer_industry(conn: psycopg.Connection, rows: list[tuple]) -> in
                 cp.write_row(r)
     conn.commit()
     return len(rows)
+
+
+# ---------------------------------------------------------------------------
+# Same-employer index
+# ---------------------------------------------------------------------------
+
+def save_board_reads(conn: psycopg.Connection, rows: list[tuple]) -> int:
+    if not rows:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(
+            "insert into board_reads (day, ats, board_token, company, open_jobs, open_us, capped) "
+            "values (%s, %s, %s, %s, %s, %s, %s) on conflict (day, ats, board_token) do update set "
+            "company = excluded.company, open_jobs = excluded.open_jobs, open_us = excluded.open_us, "
+            "capped = excluded.capped", rows)
+    conn.commit()
+    return len(rows)
