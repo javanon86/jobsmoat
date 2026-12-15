@@ -70,9 +70,13 @@ def last_business_day(year: int, month: int) -> date:
 
 
 SNAPSHOT_SQL = """
-with src as (   -- each source's latest run on or before the day
-    select source, max(last_seen) as ref from posting_hashes
-    where last_seen <= %(day)s and last_seen > %(day)s - 8 group by source
+with src as (   -- each source's latest complete run on or before the day: its nationwide
+                -- seen list ('us-oracle'), or for New York-only sources their own list
+    select case when source like 'us-%%' then substr(source, 4) else source end as source, max(day) as ref
+    from archive_chunks
+    where kind = 'seen' and day <= %(day)s and day > %(day)s - 8
+      and (source like 'us-%%' or source in ('statejobs', 'nycjobs'))
+    group by 1
 ), u as (
     select distinct on (name_key) name_key, participants from employer_universe
     where name_key <> '' order by name_key, participants desc
@@ -86,11 +90,11 @@ with src as (   -- each source's latest run on or before the day
     from posting_hashes ph join src on src.source = ph.source
     where ph.last_seen > %(day)s - 8 and ph.first_seen <= %(day)s
       and ph.source <> 'adzuna' and ph.source not like 'email%%'
-      and ph.state is not null and coalesce(ph.country, 'US') in ('US', 'USA', 'United States')
+      and coalesce(ph.country, 'US') in ('US', 'USA', 'United States')
 )
 insert into job_buckets (day, state, jolts_industry, industry_basis, size_band, openings, new_postings,
                          closed_postings, scored, avg_moat, exposed)
-select %(day)s, p.state,
+select %(day)s, coalesce(p.state, 'XX'),   -- XX: in the US, state not given (remote, several places)
        coalesce(%(source_case)s, ei.jolts_industry, p.title_industry, 'unknown') as ind,
        case when %(source_case)s is not null then 'source' when ei.jolts_industry is not null then 'employer'
             when p.title_industry is not null then 'title' else 'none' end as basis,

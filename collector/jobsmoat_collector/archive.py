@@ -233,6 +233,16 @@ def s3_getter(cfg: dict):
     return get
 
 
+def _country(r: dict) -> Optional[str]:
+    """A posting's country, re-read from its location where it was recorded as US with no
+    state (before Dec 15 every location outside the US that did not name its country was)."""
+    from .normalize import foreign_country
+
+    if not r.get("state") and r.get("country") in (None, "US"):
+        return foreign_country(r.get("location_text")) or r.get("country")
+    return r.get("country")
+
+
 def backfill_facts(conn: psycopg.Connection, get, log_every: int = 50) -> tuple[int, int]:
     """Fill posting facts (first and last seen, place, employer, moat) for postings archived
     before posting_hashes kept them, from the archive's own chunks, oldest first."""
@@ -249,7 +259,7 @@ def backfill_facts(conn: psycopg.Connection, get, log_every: int = 50) -> tuple[
         records = read_chunk(bytes(raw))
         if kind == "postings":
             rows = [(source, r["source_job_id"], day, (r.get("company") or "")[:200] or None, r.get("state"),
-                     r.get("country"), r.get("soc_code"), r.get("moat_family"), r.get("moat_score"),
+                     _country(r), r.get("soc_code"), r.get("moat_family"), r.get("moat_score"),
                      r.get("moat_band"), from_title(r.get("title"))) for r in records if r.get("source_job_id")]
             with conn.cursor() as cur:
                 cur.execute("create temporary table fact_load (source text, source_job_id text, day date, company text, "

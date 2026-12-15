@@ -85,6 +85,51 @@ def find_city_state(*texts: Optional[str]) -> tuple[Optional[str], Optional[str]
     return None, None
 
 
+# Places outside the US that job boards list without saying the country
+_COUNTRIES = {
+    "canada": "CA", "united kingdom": "GB", "uk": "GB", "england": "GB", "scotland": "GB", "wales": "GB",
+    "ireland": "IE", "germany": "DE", "france": "FR", "spain": "ES", "portugal": "PT", "italy": "IT",
+    "netherlands": "NL", "belgium": "BE", "switzerland": "CH", "austria": "AT", "sweden": "SE", "norway": "NO",
+    "denmark": "DK", "finland": "FI", "poland": "PL", "czech republic": "CZ", "czechia": "CZ", "romania": "RO",
+    "hungary": "HU", "greece": "GR", "turkey": "TR", "israel": "IL", "india": "IN", "china": "CN",
+    "japan": "JP", "south korea": "KR", "korea": "KR", "singapore": "SG", "australia": "AU",
+    "new zealand": "NZ", "mexico": "MX", "brazil": "BR", "argentina": "AR", "colombia": "CO", "chile": "CL",
+    "peru": "PE", "philippines": "PH", "malaysia": "MY", "indonesia": "ID", "thailand": "TH", "vietnam": "VN",
+    "united arab emirates": "AE", "uae": "AE", "saudi arabia": "SA", "south africa": "ZA", "nigeria": "NG",
+    "kenya": "KE", "egypt": "EG", "pakistan": "PK", "ukraine": "UA", "hong kong": "HK", "taiwan": "TW",
+    "costa rica": "CR", "puerto rico": None, "emea": "EMEA", "apac": "APAC", "latam": "LATAM", "europe": "EU",
+}
+_FOREIGN_CITIES = {
+    "london": "GB", "manchester": "GB", "edinburgh": "GB", "dublin": "IE", "toronto": "CA", "vancouver": "CA",
+    "montreal": "CA", "montréal": "CA", "calgary": "CA", "ottawa": "CA", "berlin": "DE", "munich": "DE",
+    "hamburg": "DE", "frankfurt": "DE", "paris": "FR", "amsterdam": "NL", "madrid": "ES", "barcelona": "ES",
+    "lisbon": "PT", "milan": "IT", "zurich": "CH", "stockholm": "SE", "copenhagen": "DK", "warsaw": "PL",
+    "krakow": "PL", "kraków": "PL", "prague": "CZ", "bucharest": "RO", "tel aviv": "IL", "bangalore": "IN",
+    "bengaluru": "IN", "hyderabad": "IN", "mumbai": "IN", "pune": "IN", "chennai": "IN", "gurgaon": "IN",
+    "gurugram": "IN", "noida": "IN", "new delhi": "IN", "delhi": "IN", "tokyo": "JP", "seoul": "KR",
+    "shanghai": "CN", "beijing": "CN", "shenzhen": "CN", "sydney": "AU", "melbourne": "AU", "auckland": "NZ",
+    "sao paulo": "BR", "são paulo": "BR", "mexico city": "MX", "guadalajara": "MX", "bogota": "CO",
+    "bogotá": "CO", "buenos aires": "AR", "manila": "PH", "dubai": "AE", "cape town": "ZA", "lagos": "NG",
+}
+_PROVINCES = {"ON", "BC", "QC", "AB", "MB", "SK", "NS", "NB", "NL", "PE"}
+
+
+def foreign_country(text: Optional[str]) -> Optional[str]:
+    """The country code when a location names a place outside the US, else None."""
+    t = (text or "").lower()
+    if not t:
+        return None
+    for name, code in _COUNTRIES.items():
+        if code and re.search(rf"(^|[\s,(/-]){re.escape(name)}($|[\s,)/-])", t):
+            return code
+    first = re.split(r"[,|/(-]", t)[0].strip()
+    if first in _FOREIGN_CITIES:
+        return _FOREIGN_CITIES[first]
+    if re.search(r",\s*(%s)\b" % "|".join(_PROVINCES), text or ""):
+        return "CA"
+    return None
+
+
 def parse_location(text: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Best-effort split of a location string into (city, state, country)."""
     text = clean_text(text)
@@ -120,7 +165,11 @@ def parse_location(text: Optional[str]) -> tuple[Optional[str], Optional[str], O
                 break
     if state is None and parts:
         # Not a recognizable US location (could be another country)
-        if len(parts) >= 2 and parts[-1].lower() not in US_STATES:
+        foreign = foreign_country(text)
+        if foreign:
+            country = foreign
+            city = parts[0]
+        elif len(parts) >= 2 and parts[-1].lower() not in US_STATES:
             country = parts[-1]
             city = parts[0]
         else:
@@ -210,7 +259,12 @@ def finalize(job: Job) -> Job:
     job.location_text = clean_text(job.location_text)
     if not (job.city or job.state):
         job.city, job.state, country = parse_location(job.location_text)
+        # Job.country defaults to "US"; a location that names another country wins
+        if country and country != "US" and not job.state:
+            job.country = country
         job.country = job.country or country
+    elif not job.state and job.country in (None, "US"):
+        job.country = foreign_country(job.location_text) or job.country
     job.workplace_type = job.workplace_type or detect_workplace(job.location_text, job.title)
     if job.workplace_type is None and (job.city or job.state):
         job.workplace_type = "onsite"

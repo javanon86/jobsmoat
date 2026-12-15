@@ -38,7 +38,7 @@ def scored(title, **kw):
     ("New York, NY 10001 (Hybrid)", ("New York", "NY", "US")),
     ("Winston-Salem, NC", ("Winston-Salem", "NC", "US")),
     ("Remote - US", (None, None, "US")),
-    ("Toronto, Ontario, Canada", ("Toronto", None, "Canada")),
+    ("Toronto, Ontario, Canada", ("Toronto", None, "CA")),
 ])
 def test_parse_location(text, expected):
     assert parse_location(text) == expected
@@ -1314,12 +1314,12 @@ def test_posting_facts_buckets_and_employer_industry():
 
     d1 = datetime(2026, 12, 14, 7, tzinfo=timezone.utc)
     d2 = datetime(2026, 12, 15, 7, tzinfo=timezone.utc)
-    archive.record(conn, "greenhouse", [job(1, "Acme Health Inc", "Registered Nurse"),
+    archive.record(conn, "us-greenhouse", [job(1, "Acme Health Inc", "Registered Nurse"),
                                         job(2, "Acme Health Inc", "Billing Clerk", score=20, band="exposed"),
                                         job(3, "Mystery Co", "Chief of Staff"),
                                         job(4, "Acme Health Inc", "Nurse", country="CA", state=None)], now=d1)
     # next day: job 2 is gone, job 5 is new, jobs 1 and 3 unchanged
-    archive.record(conn, "greenhouse", [job(1, "Acme Health Inc", "Registered Nurse"),
+    archive.record(conn, "us-greenhouse", [job(1, "Acme Health Inc", "Registered Nurse"),
                                         job(3, "Mystery Co", "Chief of Staff"),
                                         job(5, "Acme Health Inc", "Line Cook")], now=d2)
     row = conn.execute("select first_seen, last_seen, company, title_industry from posting_hashes "
@@ -1340,3 +1340,18 @@ def test_posting_facts_buckets_and_employer_industry():
     assert rows == [("NY", "620000", "employer", "500-4,999", 2, 1, 1, 1 - 1),
                     ("NY", "unknown", "none", "unknown", 1, 0, 0, 0)]
     conn.close()
+
+
+def test_locations_outside_the_us_are_marked():
+    from jobsmoat_collector.models import Job
+    from jobsmoat_collector.normalize import finalize, parse_location
+
+    assert parse_location("London, United Kingdom") == ("London", None, "GB")
+    assert parse_location("Bengaluru") == ("Bengaluru", None, "IN")
+    assert parse_location("Toronto, ON") == ("Toronto", None, "CA")
+    assert parse_location("Dublin, OH") == ("Dublin", "OH", "US")
+    assert parse_location("Remote - US") == (None, None, "US")
+    j = finalize(Job(source="greenhouse", source_job_id="1", title="Engineer", url="x", location_text="Berlin"))
+    assert (j.state, j.country) == (None, "DE")
+    j = finalize(Job(source="greenhouse", source_job_id="2", title="Engineer", url="x", location_text="Austin, TX"))
+    assert (j.state, j.country) == ("TX", "US")
