@@ -59,7 +59,7 @@ jobs:
         run: python -m jobsmoat_collector snapshot-buckets ${{ github.event.inputs.day && format('--day {0}', github.event.inputs.day) || '' }}
       - name: Same-employer index
         working-directory: collector
-        run: python -m jobsmoat_collector build-index
+        run: python -m jobsmoat_collector employer-index
       - name: JOLTS from BLS
         working-directory: collector
         continue-on-error: true

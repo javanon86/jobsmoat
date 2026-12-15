@@ -402,7 +402,7 @@ alter table job_buckets enable row level security;
 -- Same-employer index. Each board read in full in a nightly run, with its open jobs that
 -- night (board_reads); each day's index links only boards read in full on both that day
 -- and the day before, so new boards, boards that failed or were cut short, and runs that
--- stopped early never move it (employer_index, built by build-index after each run).
+-- stopped early never move it (employer_index, built by employer-index after each run).
 create table if not exists board_reads (
     day         date not null,
     ats         text not null,

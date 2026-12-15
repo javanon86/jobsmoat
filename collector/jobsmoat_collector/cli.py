@@ -1127,7 +1127,7 @@ def main(argv=None) -> int:
     sb = sub.add_parser("snapshot-buckets", help="count today's US openings in JOLTS's buckets")
     sb.add_argument("--day", help="YYYY-MM-DD (default today; right only for the day just collected)")
     sb.set_defaults(func=cmd_snapshot_buckets)
-    bi = sub.add_parser("build-index", help="same-employer index from each night's complete board reads")
+    bi = sub.add_parser("employer-index", help="same-employer index from each night's complete board reads")
     bi.set_defaults(func=cmd_build_index)
     bf = sub.add_parser("backfill-facts", help="one-off: posting facts for postings archived before Dec 15")
     bf.set_defaults(func=cmd_backfill_facts)
