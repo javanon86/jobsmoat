@@ -860,6 +860,19 @@ STATS_QUERIES = {
     "Common Crawl history (year / crawls / boards captured / job pages captured)": """select
                        extract(year from crawl_date)::int, count(distinct crawl), count(distinct (ats, board_token)),
                        sum(job_ids) from cc_board_jobs group by 1 order by 1""",
+    "Same-employer trend since Dec 10: employers read every night since then (day / US open / US new / US gone / outside US open)": """
+                       with e as (select source, company from posting_hashes where company is not null
+                                  and source not in ('adzuna') group by 1, 2 having min(first_seen) <= date '2026-12-10'),
+                       p as (select ph.* from posting_hashes ph join e using (source, company)),
+                       d as (select generate_series(date '2026-12-10', current_date - 1, interval '1 day')::date as day)
+                       select d.day,
+                         count(*) filter (where p.first_seen <= d.day and p.last_seen >= d.day
+                                          and coalesce(p.country, 'US') in ('US', 'USA', 'United States')),
+                         count(*) filter (where p.first_seen = d.day and coalesce(p.country, 'US') in ('US', 'USA', 'United States')),
+                         count(*) filter (where p.last_seen = d.day - 1 and coalesce(p.country, 'US') in ('US', 'USA', 'United States')),
+                         count(*) filter (where p.first_seen <= d.day and p.last_seen >= d.day
+                                          and coalesce(p.country, 'US') not in ('US', 'USA', 'United States'))
+                       from d cross join p group by 1 order by 1""",
     "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
     "Public companies linked to a board (tickers / confirmed by website or name)": """select
                        count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
