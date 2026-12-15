@@ -798,6 +798,16 @@ STATS_QUERIES = {
                               round(sum(avg_moat * scored) / nullif(sum(scored), 0), 1),
                               round(100.0 * sum(exposed) / nullif(sum(scored), 0), 1)
                        from job_buckets b, d where b.day = d.d group by 1 order by 2 desc""",
+    "Open postings by source, latest run (source / open / US with a state / outside the US / no state or country)": """
+                       with src as (select source, max(last_seen) ref from posting_hashes
+                                    where last_seen > current_date - 8 group by source)
+                       select ph.source, count(*),
+                              count(*) filter (where ph.state is not null and coalesce(ph.country, 'US') in ('US', 'USA', 'United States')),
+                              count(*) filter (where ph.country is not null and ph.country not in ('US', 'USA', 'United States')),
+                              count(*) filter (where ph.state is null and (ph.country is null or ph.country in ('US', 'USA', 'United States')))
+                       from posting_hashes ph join src using (source)
+                       where ph.last_seen >= src.ref - case when ph.source = 'workday' then 6 else 0 end
+                       group by 1 order by 2 desc""",
     "US openings today by firm size (size / openings)": """
                        with d as (select max(day) d from job_buckets)
                        select size_band, sum(openings) from job_buckets b, d where b.day = d.d group by 1 order by 1""",
