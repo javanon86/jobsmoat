@@ -10,7 +10,9 @@ on:
 
 jobs:
   collect:
-    runs-on: ubuntu-latest
+    # Workday reads run on JobsMoat's own server (self-hosted runner 'workday', ops/setup-runner.sh):
+    # Workday rate-limits GitHub's shared addresses. Same robots.txt, pacing and 429 rules apply.
+    runs-on: ${{ matrix.name == 'workday' && fromJSON('["self-hosted", "workday"]') || 'ubuntu-latest' }}
     timeout-minutes: 330
     strategy:
       fail-fast: false
