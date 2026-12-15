@@ -873,6 +873,16 @@ STATS_QUERIES = {
                          count(*) filter (where p.first_seen <= d.day and p.last_seen >= d.day
                                           and coalesce(p.country, 'US') not in ('US', 'USA', 'United States'))
                        from d cross join p group by 1 order by 1""",
+    "JOLTS total nonfarm, last 13 months (month / openings thousands SA / openings rate / hires thousands / quits thousands)": """
+                       select jd.period,
+                         max(jd.value) filter (where js.dataelement_code = 'JO' and js.ratelevel_code = 'L'),
+                         max(jd.value) filter (where js.dataelement_code = 'JO' and js.ratelevel_code = 'R'),
+                         max(jd.value) filter (where js.dataelement_code = 'HI' and js.ratelevel_code = 'L'),
+                         max(jd.value) filter (where js.dataelement_code = 'QU' and js.ratelevel_code = 'L')
+                       from jolts_data jd join jolts_series js using (series_id)
+                       where js.seasonal = 'S' and js.industry_code = '000000' and js.state_code = '00'
+                         and js.sizeclass_code = '00' and jd.period >= (select max(period) from jolts_data) - interval '12 months'
+                       group by 1 order by 1""",
     "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
     "Public companies linked to a board (tickers / confirmed by website or name)": """select
                        count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
