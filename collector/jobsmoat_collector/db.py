@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import time
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -73,9 +75,66 @@ def apply_accounts(conn: psycopg.Connection, path: Path = ACCOUNTS_PATH, employe
     conn.commit()
 
 
-def apply_schema(conn: psycopg.Connection, path: Path = SCHEMA_PATH) -> None:
-    conn.execute(path.read_text())
-    conn.commit()
+def _skip_done(conn: psycopg.Connection, sql: str) -> str:
+    """Drop the schema statements that would change nothing but still take a table lock:
+    ALTER TABLE ... ADD COLUMN IF NOT EXISTS on a column that exists, ENABLE ROW LEVEL
+    SECURITY where it is on, CREATE INDEX IF NOT EXISTS for an index that exists, and a
+    check constraint re-created with the same values. While nationwide runs write all day,
+    such a lock waits behind them and the schema update times out."""
+    cols = {(t, c) for t, c in conn.execute(
+        "select table_name, column_name from information_schema.columns where table_schema = 'public'").fetchall()}
+    rls = {r[0] for r in conn.execute(
+        "select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname = 'public' and c.relrowsecurity").fetchall()}
+    indexes = {r[0] for r in conn.execute("select indexname from pg_indexes where schemaname = 'public'").fetchall()}
+    checks = {r[0]: r[1] for r in conn.execute(
+        "select conname, pg_get_constraintdef(oid) from pg_constraint where contype = 'c'").fetchall()}
+
+    def add_column(m):
+        return "" if (m.group(1), m.group(2)) in cols else m.group(0)
+
+    def enable_rls(m):
+        return "" if m.group(1) in rls else m.group(0)
+
+    def create_index(m):
+        return "" if m.group(1) in indexes else m.group(0)
+
+    def recheck(m):
+        wanted = set(re.findall(r"'([^']*)'", m.group(3)))
+        have = set(re.findall(r"'([^']*)'", checks.get(m.group(2), "")))
+        return "" if m.group(2) in checks and wanted == have else m.group(0)
+
+    def drop_check(m):
+        return m.group(0) if m.group(2) in checks else ""
+
+    sql = re.sub(r"(?im)^alter table (\w+) drop constraint if exists (\w+);\s*alter table \1 add constraint \2\s+"
+                 r"check \((.*?)\);", recheck, sql, flags=re.S | re.I | re.M)
+    sql = re.sub(r"(?im)^alter table (\w+) drop constraint if exists (\w+);$(?!\s*alter table \1 add constraint)",
+                 drop_check, sql)
+    sql = re.sub(r"(?im)^alter table (\w+) add column if not exists (\w+) [^;]*;", add_column, sql)
+    sql = re.sub(r"(?im)^alter table (\w+) enable row level security;", enable_rls, sql)
+    sql = re.sub(r"(?im)^create (?:unique )?index if not exists (\w+) on [^;]*;", create_index, sql)
+    return sql
+
+
+def apply_schema(conn: psycopg.Connection, path: Path = SCHEMA_PATH, tries: int = 6) -> None:
+    """Apply db/schema.sql, waiting at most 15 s for any table lock and retrying a few
+    times a minute apart, so a busy table never stalls the update for long."""
+    for attempt in range(1, tries + 1):
+        try:
+            sql = _skip_done(conn, path.read_text())
+            conn.commit()
+            conn.execute("set lock_timeout = '15s'")
+            conn.execute(sql)
+            conn.commit()
+            conn.execute("set lock_timeout = 0")
+            return
+        except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled):
+            conn.rollback()
+            if attempt == tries:
+                raise
+            log.warning("Schema update waited too long for a table lock; trying again in a minute")
+            time.sleep(60)
 
 
 def _row(job: Job) -> dict:

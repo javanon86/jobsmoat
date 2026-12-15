@@ -303,6 +303,22 @@ def sam_employers(lines: Iterable[str], pos: dict[str, int]) -> list[dict]:
     return list(by_domain.values())
 
 
+def _extract_text(data: bytes, depth: int = 0) -> tuple[str, str]:
+    """The data file inside SAM's download (a .dat, possibly inside a second zip)."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        names = [n for n in zf.namelist() if not n.endswith("/")]
+        log.info("SAM download holds: %s", names[:10])
+        for n in names:
+            if n.lower().endswith((".dat", ".txt", ".csv")):
+                return zf.read(n).decode("utf-8", errors="replace"), n
+        for n in names:
+            if n.lower().endswith(".zip") and depth < 2:
+                return _extract_text(zf.read(n), depth + 1)
+        if names:  # a data file without an extension
+            return zf.read(names[0]).decode("utf-8", errors="replace"), names[0]
+    return "", ""
+
+
 def download_sam(session, api_key: str, today) -> tuple[list[str], str]:
     """This month's public entity extract (or last month's before it is out): its lines and name."""
     for months_back in (0, 1):
@@ -314,9 +330,9 @@ def download_sam(session, api_key: str, today) -> tuple[list[str], str]:
                                                  "charset": "UTF8"},
                            headers={"Accept": "*/*"}, timeout=900)
         if resp.status_code == 200 and resp.content[:2] == b"PK":
-            with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
-                name = next(n for n in zf.namelist() if n.lower().endswith(".dat"))
-                text = zf.read(name).decode("utf-8", errors="replace")
-            return text.splitlines(), name
+            text, name = _extract_text(resp.content)
+            if text:
+                return text.splitlines(), name
+            log.warning("SAM extract %02d/%d: no data file in the download", m, y)
         log.warning("SAM extract %02d/%d: HTTP %s %s", m, y, resp.status_code, resp.text[:200])
     return [], ""

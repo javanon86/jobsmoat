@@ -1403,3 +1403,18 @@ def test_sam_extract_rows_and_layout():
     rows = sam_employers(lines, pos)
     assert [(r["source_id"], r["name"], r["website"], r["state"], r["kind"]) for r in rows] == \
         [("acmeplumbing.com", "Acme Plumbing Llc", "https://www.acmeplumbing.com", "NY", "naics=238220")]
+
+
+def test_schema_update_skips_statements_already_applied():
+    from jobsmoat_collector import db
+
+    conn = db.connect(os.environ["TEST_DATABASE_URL"])
+    db.apply_schema(conn)
+    sql = db._skip_done(conn, db.SCHEMA_PATH.read_text())
+    conn.commit()
+    import re
+    assert not re.search(r"(?im)^alter table \w+ add column if not exists", sql)
+    assert not re.search(r"(?im)^alter table \w+ enable row level security", sql)
+    assert "add constraint employer_boards_ats_check" not in sql
+    db.apply_schema(conn)  # a second run is harmless
+    conn.close()
