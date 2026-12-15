@@ -3,8 +3,13 @@ name: JOLTS buckets and industries (daily)
 # After the nationwide run: tag employers with JOLTS industries, count today's US openings in
 # JOLTS's buckets (state, industry, firm size, AI exposure), and refresh JOLTS from BLS.
 on:
+  # when the nightly nationwide run has finished (it takes 4 to 7 hours), with a late
+  # fallback in case that run never ends
+  workflow_run:
+    workflows: ["Archive every job nationwide (daily)"]
+    types: [completed]
   schedule:
-    - cron: "23 12 * * *"   # the nationwide run starts 06:23 and takes up to 5.5 hours
+    - cron: "47 15 * * *"
   workflow_dispatch:
     inputs:
       backfill:
@@ -16,8 +21,14 @@ on:
         required: false
         default: ""
 
+concurrency:
+  group: analytics
+  cancel-in-progress: false
+
 jobs:
   analytics:
+    # after a nationwide run, only the scheduled (full) one: not a one-system test run
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.event == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:

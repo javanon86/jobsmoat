@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 330
     strategy:
       fail-fast: false
-      max-parallel: 4   # different platforms in parallel; never more than two readers on one
+      max-parallel: 6   # different platforms in parallel; never more than two readers on one
       matrix:
         include:
           - { name: greenhouse-0, args: "--ats greenhouse --shard 0/2" }
