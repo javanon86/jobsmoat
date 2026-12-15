@@ -514,6 +514,34 @@ def cmd_load_osm(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_load_sam(args, settings: Settings, session=None) -> int:
+    """Load US businesses with a website from SAM.gov's monthly public entity extract."""
+    import os
+    from .company_lists import SAM_LAYOUT, download_sam, sam_employers, sam_positions
+    from .sources.base import make_session
+
+    key = os.environ.get("SAM_API_KEY")
+    if not settings.database_url or not key:
+        log.error("DATABASE_URL and SAM_API_KEY are needed")
+        return 2
+    session = session or make_session()
+    layout = session.get(SAM_LAYOUT, timeout=120, headers={"Accept": "*/*"})
+    layout.raise_for_status()
+    pos = sam_positions(layout.content)
+    log.info("SAM layout positions: %s", pos)
+    if not {"name", "url"} <= set(pos):
+        log.error("SAM layout: could not find the name and website columns")
+        return 1
+    lines, name = download_sam(session, key, datetime.now(timezone.utc).date())
+    if not lines:
+        return 1
+    rows = sam_employers(lines, pos)
+    log.info("SAM %s: %d lines, %d US business websites", name, len(lines), len(rows))
+    with db.connect(settings.database_url) as conn:
+        log.info("SAM: %d new companies in the list", db.bulk_upsert_seeds(conn, rows))
+    return 0
+
+
 def cmd_load_form5500(args, settings: Settings, session=None) -> int:
     """Load Form 5500 employers (one row per EIN) for the given plan years."""
     from .company_lists import download_form5500, merge_employers
@@ -566,12 +594,14 @@ def cmd_tag_industries(args, settings: Settings, session=None) -> int:
         sizes: dict[str, int] = {}
         for key, naics, participants in inputs["form5500"]:
             sizes.setdefault(key, participants)  # largest first
+        sam_rows = [(k, kind.split("=", 1)[1]) for k, kind in inputs["sam"] if kind and kind.startswith("naics=")]
         for source, rows, fn in (("osm", inputs["osm"], from_osm_kind),
+                                 ("sam", sam_rows, from_naics),
                                  ("form5500", [(k, n) for k, n, _ in inputs["form5500"]], from_naics),
                                  ("sec", inputs["sec"], from_sic)):   # later sources win
             for key, detail in rows:
                 code = fn(detail) if detail and detail != "none" else None
-                if key and code and (source != "form5500" or key not in best or best[key][1] != "form5500"):
+                if key and code and (source not in ("form5500", "sam") or key not in best or best[key][1] != source):
                     best[key] = (code, source, detail)
         rows = [(k, code, src, str(detail)[:60], sizes.get(k)) for k, (code, src, detail) in best.items()]
         by_source = Counter(r[2] for r in rows)
@@ -977,6 +1007,8 @@ def main(argv=None) -> int:
     lo = sub.add_parser("load-osm", help="load OpenStreetMap businesses with a website into the company list")
     lo.add_argument("--file", required=True, help="an .osm.pbf already filtered to objects with a website tag")
     lo.set_defaults(func=cmd_load_osm)
+    ls_ = sub.add_parser("load-sam", help="load US businesses with a website from SAM.gov (monthly extract)")
+    ls_.set_defaults(func=cmd_load_sam)
     lf = sub.add_parser("load-form5500", help="load Form 5500 employers (the frame for coverage and weighting)")
     lf.add_argument("--years", default="2023,2024", help="plan years, oldest first")
     lf.set_defaults(func=cmd_load_form5500)

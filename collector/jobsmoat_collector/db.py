@@ -591,6 +591,10 @@ def industry_inputs(conn: psycopg.Connection) -> dict[str, list[tuple]]:
         "select jm_name_key(e.company_name), s.kind " + linked + "where s.source = 'osm' and s.kind is not null "
         "union select jm_name_key(s.name), s.kind from company_seeds s join our_keys k on k.k = jm_name_key(s.name) "
         "where s.source = 'osm' and s.kind is not null").fetchall()
+    out["sam"] = conn.execute(
+        "select jm_name_key(e.company_name), s.kind " + linked + "where s.source = 'sam' and s.kind is not null "
+        "union select jm_name_key(s.name), s.kind from company_seeds s join our_keys k on k.k = jm_name_key(s.name) "
+        "where s.source = 'sam' and s.kind is not null").fetchall()
     out["form5500"] = conn.execute(
         "select u.name_key, u.naics, u.participants from employer_universe u join our_keys k on k.k = u.name_key "
         "order by u.participants desc").fetchall()

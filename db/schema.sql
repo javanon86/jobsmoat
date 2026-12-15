@@ -348,12 +348,13 @@ alter table company_seeds add column if not exists sic text;
 create table if not exists employer_industry (
     name_key      text primary key,
     jolts_industry text not null,
-    source        text not null check (source in ('sec', 'form5500', 'osm')),
+    source        text not null,  -- sec, form5500, sam or osm
     detail        text,          -- the SIC, NAICS or OSM kind it came from
     participants  integer,       -- Form 5500 headcount where matched (firm size)
     updated_at    timestamptz not null default now()
 );
 alter table employer_industry enable row level security;
+alter table employer_industry drop constraint if exists employer_industry_source_check;
 
 -- JOLTS from BLS (jt.series and jt.data files), loaded by load-jolts.
 create table if not exists jolts_series (

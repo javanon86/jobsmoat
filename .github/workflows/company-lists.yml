@@ -1,6 +1,6 @@
 name: Load company lists (monthly)
 
-# OpenStreetMap businesses with a website (US extract from Geofabrik, about 11 GB, read
+# SAM.gov businesses with a website (monthly public extract), OpenStreetMap businesses with a website (US extract from Geofabrik, about 11 GB, read
 # once a month as Geofabrik asks) and Form 5500 employers from the Department of Labor.
 # The nightly find-company-boards search (discover-daily.yml) then reads their websites.
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "osm or form5500 (empty = both)"
+        description: "osm, form5500 or sam (empty = all)"
         required: false
         default: ""
       years:
@@ -68,3 +68,22 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python -m jobsmoat_collector load-form5500 --years ${{ github.event.inputs.years || '2023,2024' }}
+
+  sam:
+    # SAM.gov public entity extract: businesses registered for federal work, many small,
+    # with their websites. One request a month (the key allows 10 a day).
+    if: ${{ !github.event.inputs.only || github.event.inputs.only == 'sam' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "collector[lists]"
+      - name: Load SAM.gov businesses
+        working-directory: collector
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SAM_API_KEY: ${{ secrets.SAM_API_KEY }}
+        run: python -m jobsmoat_collector load-sam

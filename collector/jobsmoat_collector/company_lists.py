@@ -234,3 +234,89 @@ def size_band(participants: int) -> str:
         if participants < limit:
             return band
     return "5,000+"
+
+
+# ----------------------------------------------------------------------------- SAM.gov
+
+SAM_EXTRACTS = "https://api.sam.gov/data-services/v1/extracts"
+SAM_LAYOUT = ("https://open.gsa.gov/api/sam-entity-extracts-api/v1/"
+              "SAM%20Master%20Extract%20Mapping%20v6.0%20Public%20File%20V2%20Layout.xlsx")
+# the public extract's fields we use, by the names its layout gives them
+SAM_FIELDS = {
+    "uei": r"^(UNIQUE ENTITY ID|UEI)",
+    "name": r"^LEGAL BUSINESS NAME",
+    "dba": r"^DBA NAME",
+    "url": r"^(ENTITY|CORPORATE) URL",
+    "state": r"^PHYSICAL ADDRESS PROVINCE OR STATE",
+    "country": r"^PHYSICAL ADDRESS COUNTRY CODE",
+    "naics": r"^PRIMARY NAICS",
+}
+
+
+def sam_positions(layout_xlsx: bytes) -> dict[str, int]:
+    """Column positions (0-based) of SAM_FIELDS in the pipe-delimited extract, read from
+    the public layout spreadsheet (a row per field: its order number and its name)."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(io.BytesIO(layout_xlsx), read_only=True, data_only=True)
+    found: dict[str, int] = {}
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(values_only=True):
+            nums = [c for c in row if isinstance(c, (int, float)) and 1 <= c <= 400]
+            texts = [str(c).strip().upper() for c in row if isinstance(c, str)]
+            if not nums or not texts:
+                continue
+            for field, pattern in SAM_FIELDS.items():
+                if field not in found and any(re.match(pattern, t) for t in texts):
+                    found[field] = int(nums[0]) - 1
+        if len(found) == len(SAM_FIELDS):
+            break
+    return found
+
+
+def sam_employers(lines: Iterable[str], pos: dict[str, int]) -> list[dict]:
+    """One company-list row per website domain, from the SAM public extract (US entities
+    with a website)."""
+    by_domain: dict[str, dict] = {}
+    need = max(pos.values())
+    for line in lines:
+        if line.startswith(("BOF", "EOF")):
+            continue
+        f = line.rstrip("\r\n").split("|")
+        if len(f) <= need:
+            continue
+        country = f[pos["country"]].strip().upper() if "country" in pos else "USA"
+        if country not in ("USA", "US"):
+            continue
+        url = f[pos["url"]].strip()
+        dom = site_domain(url)
+        if not dom:
+            continue
+        name = (f[pos["dba"]].strip() if "dba" in pos else "") or f[pos["name"]].strip()
+        if dom not in by_domain:
+            by_domain[dom] = {"source": "sam", "source_id": dom, "name": name.title()[:200],
+                              "website": url if re.match(r"^https?://", url, re.I) else "https://" + url,
+                              "cik": None, "ticker": None, "exchange": None, "size_hint": None,
+                              "state": f[pos["state"]].strip().upper()[:2] if "state" in pos else None,
+                              "kind": f"naics={f[pos['naics']].strip()}" if "naics" in pos and f[pos["naics"]].strip()
+                              else None}
+    return list(by_domain.values())
+
+
+def download_sam(session, api_key: str, today) -> tuple[list[str], str]:
+    """This month's public entity extract (or last month's before it is out): its lines and name."""
+    for months_back in (0, 1):
+        y, m = today.year, today.month - months_back
+        if m == 0:
+            y, m = y - 1, 12
+        resp = session.get(SAM_EXTRACTS, params={"api_key": api_key, "fileType": "ENTITY", "sensitivity": "PUBLIC",
+                                                 "frequency": "MONTHLY", "date": f"{m:02d}/{y}", "version": "V2",
+                                                 "charset": "UTF8"},
+                           headers={"Accept": "*/*"}, timeout=900)
+        if resp.status_code == 200 and resp.content[:2] == b"PK":
+            with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+                name = next(n for n in zf.namelist() if n.lower().endswith(".dat"))
+                text = zf.read(name).decode("utf-8", errors="replace")
+            return text.splitlines(), name
+        log.warning("SAM extract %02d/%d: HTTP %s %s", m, y, resp.status_code, resp.text[:200])
+    return [], ""

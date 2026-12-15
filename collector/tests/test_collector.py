@@ -1376,3 +1376,30 @@ def test_job_ids_in_captured_urls():
     assert job_id_from_url("paylocity", "https://recruiting.paylocity.com/Recruiting/Jobs/Details/987654") == "987654"
     assert job_id_from_url("workable", "https://apply.workable.com/acme/j/A1B2C3D4E5/") == "a1b2c3d4e5"
     assert crawl_date("CC-MAIN-2026-49").isoformat() == "2026-11-30"
+
+
+def test_sam_extract_rows_and_layout():
+    import io
+    import openpyxl
+    from jobsmoat_collector.company_lists import sam_employers, sam_positions
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Column Order", "SAM Data Element", "Format"])
+    for i, name in enumerate(["UNIQUE ENTITY ID SAM", "BLANK", "LEGAL BUSINESS NAME", "DBA NAME",
+                              "PHYSICAL ADDRESS PROVINCE OR STATE", "PHYSICAL ADDRESS COUNTRY CODE",
+                              "ENTITY URL", "PRIMARY NAICS"], 1):
+        ws.append([i, name, "STRING"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    pos = sam_positions(buf.getvalue())
+    assert pos == {"uei": 0, "name": 2, "dba": 3, "state": 4, "country": 5, "url": 6, "naics": 7}
+    lines = ["BOF PUBLIC V2 00000000 20261206 0000002 0000001",
+             "ABC123||ACME PLUMBING LLC||NY|USA|www.acmeplumbing.com|238220",
+             "DEF456||ACME PLUMBING OF QUEENS LLC||NY|USA|https://acmeplumbing.com/queens|238220",
+             "GHI789||MAPLE CO|Maple Bakery|ON|CAN|maplebakery.ca|311811",
+             "JKL012||NO SITE INC||TX|USA||541511",
+             "EOF PUBLIC V2"]
+    rows = sam_employers(lines, pos)
+    assert [(r["source_id"], r["name"], r["website"], r["state"], r["kind"]) for r in rows] == \
+        [("acmeplumbing.com", "Acme Plumbing Llc", "https://www.acmeplumbing.com", "NY", "naics=238220")]
