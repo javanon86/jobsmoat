@@ -791,7 +791,7 @@ STATS_QUERIES = {
                        select band, count(*), count(b.k), round(100.0 * count(b.k) / nullif(count(*), 0), 1)
                        from u left join b on b.k = u.name_key group by 1 order by 1""",
     "US openings today by JOLTS industry (industry / openings / % from employer or source / avg moat / % exposed)": """
-                       with d as (select max(day) d from job_buckets)
+                       with d as (select max(day) d from job_buckets where day <= (select max(day) from archive_chunks where kind = 'seen' and source like 'us-%'))
                        select b.jolts_industry, sum(openings),
                               round(100.0 * sum(openings) filter (where industry_basis in ('employer', 'source'))
                                     / nullif(sum(openings), 0), 0),
@@ -809,7 +809,7 @@ STATS_QUERIES = {
                        where ph.last_seen >= src.ref - case when ph.source = 'workday' then 6 else 0 end
                        group by 1 order by 2 desc""",
     "US openings today by firm size (size / openings)": """
-                       with d as (select max(day) d from job_buckets)
+                       with d as (select max(day) d from job_buckets where day <= (select max(day) from archive_chunks where kind = 'seen' and source like 'us-%'))
                        select size_band, sum(openings) from job_buckets b, d where b.day = d.d group by 1 order by 1""",
     "Openings vs JOLTS, latest JOLTS month (industry / JOLTS thousands, SA / ours that month-end / ours as %)": """
                        with m as (select max(period) p from jolts_data jd join jolts_series js using (series_id)
