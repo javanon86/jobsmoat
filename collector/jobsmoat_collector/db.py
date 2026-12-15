@@ -357,18 +357,35 @@ def count_boards(conn: psycopg.Connection, ats: str) -> int:
     return conn.execute("select count(*) from employer_boards where ats = %s", (ats,)).fetchone()[0]
 
 
-def crawls_done(conn: psycopg.Connection) -> set[tuple[str, str]]:
-    return {(r[0], r[1]) for r in conn.execute("select crawl, ats from discovery_crawls").fetchall()}
+def crawls_done(conn: psycopg.Connection, with_history: bool = False) -> set[tuple[str, str]]:
+    sql = "select crawl, ats from discovery_crawls" + (" where history_saved" if with_history else "")
+    return {(r[0], r[1]) for r in conn.execute(sql).fetchall()}
 
 
-def mark_crawl_done(conn: psycopg.Connection, crawl: str, ats: str, found: int, new: int) -> None:
+def mark_crawl_done(conn: psycopg.Connection, crawl: str, ats: str, found: int, new: int,
+                    history: bool = False, day=None) -> None:
     conn.execute(
-        "insert into discovery_crawls (crawl, ats, boards_found, new_boards) values (%s, %s, %s, %s) "
-        "on conflict (crawl, ats) do update set boards_found = excluded.boards_found, "
-        "new_boards = excluded.new_boards, finished_at = now()",
-        (crawl, ats, found, new),
+        "insert into discovery_crawls (crawl, ats, boards_found, new_boards, history_saved, crawl_date) "
+        "values (%s, %s, %s, %s, %s, %s) on conflict (crawl, ats) do update set "
+        "boards_found = greatest(discovery_crawls.boards_found, excluded.boards_found), "
+        "new_boards = discovery_crawls.new_boards + excluded.new_boards, "
+        "history_saved = discovery_crawls.history_saved or excluded.history_saved, "
+        "crawl_date = coalesce(excluded.crawl_date, discovery_crawls.crawl_date), finished_at = now()",
+        (crawl, ats, found, new, history, day),
     )
     conn.commit()
+
+
+def save_crawl_history(conn: psycopg.Connection, crawl: str, day, ats: str, pages: dict, jobs: dict) -> int:
+    rows = [(crawl, day, ats, tok, n, len(jobs.get(tok, ()))) for tok, n in pages.items()]
+    with conn.cursor() as cur:
+        cur.execute("set local statement_timeout = '20min'")
+        cur.execute("delete from cc_board_jobs where crawl = %s and ats = %s", (crawl, ats))
+        with cur.copy("copy cc_board_jobs (crawl, crawl_date, ats, board_token, pages, job_ids) from stdin") as cp:
+            for r in rows:
+                cp.write_row(r)
+    conn.commit()
+    return len(rows)
 
 
 def boards_to_check(conn: psycopg.Connection, ats: str, stale_days: int, limit: int) -> list[Board]:

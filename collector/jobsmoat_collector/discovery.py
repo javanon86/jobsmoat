@@ -191,9 +191,40 @@ def crawl_year(crawl: str) -> int:
     return int(m.group(1)) if m else 0
 
 
-def harvest_one(cc, crawl: str, ats: str, deadline: Optional[float] = None) -> tuple[Counter, bool]:
+_JOB_ID = {
+    "greenhouse": [r"/jobs/(\d{4,})", r"[?&]gh_jid=(\d{4,})"],
+    "lever": [r"^/[^/]+/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"],
+    "ashby": [r"^/[^/]+/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"],
+    "workday": [r"/job/[^?]*?_([A-Za-z]{0,6}[-_]?\d[\w-]*)(?:[/?]|$)", r"/job/[^/?]+/([^/?]+)$"],
+    "adp": [r"[?&]jobId=(\d+)"],
+    "paylocity": [r"/Details/(\d+)"],
+    "icims": [r"/jobs/(\d+)/"],
+    "oracle": [r"/job/(\d+)"],
+    "workable": [r"^/[^/]+/j/([0-9A-Fa-f]{6,})"],
+    "bamboohr": [r"/careers/(\d+)", r"[?&]id=(\d+)"],
+    "smartrecruiters": [r"^/[^/]+/(\d{6,})"],
+}
+
+
+def job_id_from_url(ats: str, url: str) -> Optional[str]:
+    """The job's ID when a captured URL is a single job's page (not the board's list)."""
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return None
+    target = u.path + ("?" + u.query if u.query else "")
+    for pattern in _JOB_ID.get(ats, []):
+        m = re.search(pattern, target, re.I)
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def harvest_one(cc, crawl: str, ats: str, deadline: Optional[float] = None,
+                jobs: Optional[dict] = None) -> tuple[Counter, bool]:
     """Board IDs for one hiring system in one crawl. Stops early at `deadline`
-    (time.monotonic()); the second value says whether the whole crawl was read."""
+    (time.monotonic()); the second value says whether the whole crawl was read. When `jobs`
+    is given, it collects each board's job IDs captured in that crawl (its history)."""
     counter: Counter = Counter()
     for pattern in PATTERNS[ats]:
         for url in cc.urls(crawl, pattern):
@@ -202,7 +233,19 @@ def harvest_one(cc, crawl: str, ats: str, deadline: Optional[float] = None) -> t
             tok = token_from_url(ats, url)
             if tok:
                 counter[tok] += 1
+                if jobs is not None:
+                    jid = job_id_from_url(ats, url)
+                    if jid:
+                        jobs.setdefault(tok, set()).add(jid)
     return counter, True
+
+
+def crawl_date(crawl: str):
+    """The Monday of the ISO week a crawl is named for (CC-MAIN-2026-49 -> 2026-11-30)."""
+    from datetime import date
+
+    m = re.match(r"CC-MAIN-(\d{4})-(\d{2})$", crawl)
+    return date.fromisocalendar(int(m.group(1)), int(m.group(2)), 1) if m else None
 
 
 # ----------------------------------------------------------------------------- checking boards

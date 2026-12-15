@@ -92,6 +92,24 @@ create table if not exists discovery_crawls (
     primary key (crawl, ats)
 );
 alter table discovery_crawls enable row level security;
+-- whether that crawl's per-board job counts (cc_board_jobs) were saved too
+alter table discovery_crawls add column if not exists history_saved boolean not null default false;
+alter table discovery_crawls add column if not exists crawl_date date;
+
+-- History from Common Crawl: for each crawl, how many distinct job pages of each board it
+-- captured. A noisy but long record (2016 on) of each employer's openings, for testing our
+-- counts against past JOLTS. Crawl coverage varies, so use shares and changes, not levels.
+create table if not exists cc_board_jobs (
+    crawl       text not null,
+    crawl_date  date not null,
+    ats         text not null,
+    board_token text not null,
+    pages       integer not null,     -- all captured pages of the board
+    job_ids     integer not null,     -- distinct job pages captured
+    primary key (crawl, ats, board_token)
+);
+create index if not exists cc_board_jobs_date_idx on cc_board_jobs (crawl_date);
+alter table cc_board_jobs enable row level security;
 
 -- Company lists (SEC public companies, Wikidata listed companies with a website) searched
 -- for job boards by `find-company-boards`, and which boards each company led to. The

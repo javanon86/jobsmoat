@@ -584,7 +584,7 @@ def test_discover_more_searches_each_crawl_once_newest_first():
     from jobsmoat_collector.config import Settings
 
     conn = db.connect(os.environ["TEST_DATABASE_URL"])
-    conn.execute("drop table if exists employer_boards, discovery_crawls cascade")
+    conn.execute("drop table if exists employer_boards, discovery_crawls, cc_board_jobs cascade")
     conn.commit()
     db.apply_schema(conn)
     db.add_board_candidates(conn, "greenhouse", {"known": 2})
@@ -599,7 +599,8 @@ def test_discover_more_searches_each_crawl_once_newest_first():
         def urls(self, crawl, pattern):
             self.asked.append((crawl, pattern))
             if "greenhouse" in pattern and crawl == "CC-MAIN-2026-44":
-                return iter(["https://boards.greenhouse.io/known/jobs/1", "https://boards.greenhouse.io/fresh/jobs/2"])
+                return iter(["https://boards.greenhouse.io/known/jobs/1001", "https://boards.greenhouse.io/fresh/jobs/2002",
+                             "https://boards.greenhouse.io/fresh/jobs/2003?gh_src=x", "https://boards.greenhouse.io/fresh"])
             return iter([])
 
     settings = Settings(database_url=os.environ["TEST_DATABASE_URL"])
@@ -613,6 +614,10 @@ def test_discover_more_searches_each_crawl_once_newest_first():
     row = conn.execute("select boards_found, new_boards from discovery_crawls "
                        "where crawl = 'CC-MAIN-2026-44' and ats = 'greenhouse'").fetchone()
     assert row == (2, 1)
+    hist = conn.execute("select crawl_date, board_token, pages, job_ids from cc_board_jobs order by 2").fetchall()
+    from datetime import date
+    # the fake answers both Greenhouse host patterns, so each page is counted twice
+    assert hist == [(date(2026, 10, 26), "fresh", 6, 2), (date(2026, 10, 26), "known", 2, 1)]
     cc.asked.clear()
     cli.cmd_discover_more(argparse.Namespace(**base, mark_latest_done=0), settings, cc=cc)
     assert cc.asked == []  # nothing left to search
@@ -1355,3 +1360,19 @@ def test_locations_outside_the_us_are_marked():
     assert (j.state, j.country) == (None, "DE")
     j = finalize(Job(source="greenhouse", source_job_id="2", title="Engineer", url="x", location_text="Austin, TX"))
     assert (j.state, j.country) == ("TX", "US")
+
+
+
+def test_job_ids_in_captured_urls():
+    from jobsmoat_collector.discovery import crawl_date, job_id_from_url
+
+    assert job_id_from_url("greenhouse", "https://boards.greenhouse.io/acme/jobs/4012345") == "4012345"
+    assert job_id_from_url("greenhouse", "https://boards.greenhouse.io/acme") is None
+    assert job_id_from_url("lever", "https://jobs.lever.co/acme/0a1b2c3d-1111-2222-3333-444455556666/apply") == \
+        "0a1b2c3d-1111-2222-3333-444455556666"
+    assert job_id_from_url("workday", "https://acme.wd5.myworkdayjobs.com/en-US/External/job/New-York-NY/"
+                                      "Software-Engineer_R12345") == "r12345"
+    assert job_id_from_url("icims", "https://careers-acme.icims.com/jobs/12345/nurse/job") == "12345"
+    assert job_id_from_url("paylocity", "https://recruiting.paylocity.com/Recruiting/Jobs/Details/987654") == "987654"
+    assert job_id_from_url("workable", "https://apply.workable.com/acme/j/A1B2C3D4E5/") == "a1b2c3d4e5"
+    assert crawl_date("CC-MAIN-2026-49").isoformat() == "2026-11-30"

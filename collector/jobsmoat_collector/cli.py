@@ -386,7 +386,7 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
     """Daily: search the Common Crawl crawls not yet searched (newest first, then older
     ones back to --since) for more employer boards, until --hours runs out. New boards
     are read by the next nationwide run."""
-    from .discovery import CommonCrawl, crawl_year, harvest_one
+    from .discovery import CommonCrawl, crawl_date, crawl_year, harvest_one
 
     if not settings.database_url:
         log.error("DATABASE_URL is not set")
@@ -400,10 +400,10 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
         if args.mark_latest_done:
             for crawl in crawls[:args.mark_latest_done]:
                 for ats in ats_list:
-                    db.mark_crawl_done(conn, crawl, ats, 0, 0)
+                    db.mark_crawl_done(conn, crawl, ats, 0, 0, history=True)  # skipped entirely
             log.info("Marked %s as already searched", crawls[:args.mark_latest_done])
             return 0
-        done = db.crawls_done(conn)
+        done = db.crawls_done(conn, with_history=True)
     todo = [(c, a) for c in crawls for a in ats_list if (c, a) not in done]
     log.info("%d crawl/system pairs left to search", len(todo))
     for crawl, ats in todo:
@@ -411,7 +411,8 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
             log.info("Time is up; the rest waits for tomorrow")
             break
         # the search can take an hour: no database connection is held open meanwhile
-        counter, finished = harvest_one(cc, crawl, ats, deadline)
+        jobs: dict = {}
+        counter, finished = harvest_one(cc, crawl, ats, deadline, jobs=jobs)
         with db.connect(settings.database_url) as conn:
             new = 0
             if counter:
@@ -419,12 +420,16 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
                 db.add_board_candidates(conn, ats, dict(counter))
                 new = db.count_boards(conn, ats) - before
             if finished:
-                db.mark_crawl_done(conn, crawl, ats, len(counter), new)
+                day = crawl_date(crawl)
+                if counter and day:
+                    db.save_crawl_history(conn, crawl, day, ats, dict(counter), jobs)
+                db.mark_crawl_done(conn, crawl, ats, len(counter), new, history=True, day=day)
                 totals["searched"] += 1
         totals["boards_seen"] += len(counter)
         totals["new_boards"] += new
-        log.info("%s %s: %d boards seen, %d new%s", crawl, ats, len(counter), new,
-                 "" if finished else " (stopped early; searched again tomorrow)")
+        totals["job_pages"] = totals.get("job_pages", 0) + sum(len(v) for v in jobs.values())
+        log.info("%s %s: %d boards seen, %d new, %d job pages%s", crawl, ats, len(counter), new,
+                 sum(len(v) for v in jobs.values()), "" if finished else " (stopped early; searched again tomorrow)")
     log.info("discover-more summary: %s", totals)
     return 0
 
@@ -822,6 +827,9 @@ STATS_QUERIES = {
                              group by 1)
                        select j.ind, j.value, o.n, round(100.0 * o.n / nullif(j.value * 1000, 0), 1)
                        from j left join o on o.ind = j.ind order by j.value desc""",
+    "Common Crawl history (year / crawls / boards captured / job pages captured)": """select
+                       extract(year from crawl_date)::int, count(distinct crawl), count(distinct (ats, board_token)),
+                       sum(job_ids) from cc_board_jobs group by 1 order by 1""",
     "Boards by how they were found": """select found_via, count(*) from employer_boards group by 1 order by 2 desc""",
     "Public companies linked to a board (tickers / confirmed by website or name)": """select
                        count(distinct s.ticker), count(distinct s.ticker) filter (where b.found_how <> 'name_guess')
@@ -955,7 +963,7 @@ def main(argv=None) -> int:
     more = sub.add_parser("discover-more", help="daily: search more Common Crawl crawls for new boards")
     more.add_argument("--ats", default="greenhouse,ashby,adp,paylocity,icims,oracle,workable,bamboohr,lever,workday")
     more.add_argument("--hours", type=float, default=4.0, help="stop starting new searches after this long")
-    more.add_argument("--since", type=int, default=2020, help="oldest crawl year to search")
+    more.add_argument("--since", type=int, default=2016, help="oldest crawl year to search (history from 2016)")
     more.add_argument("--mark-latest-done", type=int, default=0,
                       help="only record the newest N crawls as already searched, then stop")
     more.set_defaults(func=cmd_discover_more)
