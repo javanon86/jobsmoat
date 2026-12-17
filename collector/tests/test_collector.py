@@ -760,7 +760,7 @@ def test_nationwide_archive_goes_straight_to_storage_and_never_touches_jobs(monk
     monkeypatch.setattr(archive, "storage_from_env", lambda: {"bucket": "archive"})
     monkeypatch.setattr(archive, "s3_putter", lambda cfg: lambda path, data: uploaded.__setitem__(path, data))
     monkeypatch.setenv("DATABASE_URL", url)
-    args = argparse.Namespace(ats="greenhouse", shard=None, limit=0, chunk=2)
+    args = argparse.Namespace(ats="greenhouse", shard=None, limit=0, chunk=2, hours=1.0)
     assert cli.cmd_archive_national(args, Settings()) == 0
 
     rows = conn.execute("select kind, rows, data is null, path from archive_chunks order by id").fetchall()
@@ -1003,7 +1003,7 @@ def test_nationwide_workday_is_list_only_and_stops_when_rate_limited(monkeypatch
     monkeypatch.setattr(cli, "RATE_LIMIT_STOP", 1)
     monkeypatch.setattr(cli.time, "sleep", lambda s: None)
     monkeypatch.setenv("DATABASE_URL", url)
-    args = argparse.Namespace(ats="workday", shard="0/1", limit=0, chunk=100)
+    args = argparse.Namespace(ats="workday", shard="0/1", limit=0, chunk=100, hours=1.0)
     assert cli.cmd_archive_national(args, Settings()) == 0
     assert len(calls) == 2  # stopped once the rate-limit budget was used
     rows = dict(conn.execute("select board_token, total_jobs from employer_boards where checked_at is not null").fetchall())
@@ -1441,7 +1441,7 @@ def test_same_employer_index_links_only_boards_read_both_days():
     ])
     conn.execute("insert into employer_industry (name_key, jolts_industry, source) values ('acmehealth', '620000', 'sec')")
     conn.commit()
-    cli.build_index(conn)
+    cli.build_employer_index(conn)
     us = conn.execute("select day, boards, index_value from employer_index where segment = 'US' order by day").fetchall()
     assert [(d, b) for d, b, _ in us] == [(d1, 0), (d2, 1), (d3, 2)]
     assert float(us[1][2]) == 110.0
@@ -1450,3 +1450,15 @@ def test_same_employer_index_links_only_boards_read_both_days():
     health = conn.execute("select index_value from employer_index where segment = '620000' order by day").fetchall()
     assert [round(float(h[0]), 3) for h in health] == [100.0, 110.0, round(110.0 * 90 / 99, 3)]
     conn.close()
+
+
+def test_cli_has_no_two_functions_or_commands_with_one_name():
+    import re
+    from collections import Counter
+    from pathlib import Path
+
+    src = (Path(__file__).parent.parent / "jobsmoat_collector" / "cli.py").read_text()
+    defs = Counter(re.findall(r"(?m)^def (\w+)\(", src))
+    commands = Counter(re.findall(r'sub\.add_parser\("([\w-]+)"', src))
+    assert [n for n, c in defs.items() if c > 1] == []
+    assert [n for n, c in commands.items() if c > 1] == []

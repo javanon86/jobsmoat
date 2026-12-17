@@ -327,7 +327,14 @@ def cmd_archive_national(args, settings: Settings) -> int:
     saved = read = failed = 0
     rate_limited = limit_hits = 0
     reads: list[tuple] = []   # each board read in full tonight: the same-employer index
+    deadline = time.monotonic() + args.hours * 3600
     for board in boards:
+        if time.monotonic() > deadline:
+            # stop in time to save tonight's seen list and board reads before the job's time
+            # limit; the shuffled order means other boards come first tomorrow
+            log.warning("%s: time is up with %d boards left; saving what was read", args.ats,
+                        len(boards) - read - failed)
+            break
         try:
             jobs = score_all(fetch_board(client, board, known, touched, ny_only=False, details=args.ats != "workday"))
         except BoardBlocked as exc:
@@ -712,7 +719,7 @@ union all select day, ind, count(*), sum(us_y), sum(us_t) from p group by day, i
 """
 
 
-def build_index(conn) -> int:
+def build_employer_index(conn) -> int:
     """Chain each day's same-employer links into an index, 100 on the first day."""
     links = conn.execute(INDEX_LINKS_SQL).fetchall()
     by_segment: dict[str, list] = {}
@@ -737,9 +744,9 @@ def build_index(conn) -> int:
     return len(rows)
 
 
-def cmd_build_index(args, settings: Settings) -> int:
+def cmd_employer_index(args, settings: Settings) -> int:
     with db.connect(settings.database_url) as conn:
-        n = build_index(conn)
+        n = build_employer_index(conn)
         last = conn.execute("select day, index_value, boards from employer_index where segment = 'US' "
                             "order by day desc limit 1").fetchone()
     log.info("Same-employer index: %d rows; latest US %s", n, last)
@@ -1127,8 +1134,8 @@ def main(argv=None) -> int:
     sb = sub.add_parser("snapshot-buckets", help="count today's US openings in JOLTS's buckets")
     sb.add_argument("--day", help="YYYY-MM-DD (default today; right only for the day just collected)")
     sb.set_defaults(func=cmd_snapshot_buckets)
-    bi = sub.add_parser("employer-index", help="same-employer index from each night's complete board reads")
-    bi.set_defaults(func=cmd_build_index)
+    ei = sub.add_parser("employer-index", help="same-employer index from each night's complete board reads")
+    ei.set_defaults(func=cmd_employer_index)
     bf = sub.add_parser("backfill-facts", help="one-off: posting facts for postings archived before Dec 15")
     bf.set_defaults(func=cmd_backfill_facts)
     chk = sub.add_parser("check-boards", help="count New York jobs on found boards; switch them on or off")
@@ -1159,6 +1166,8 @@ def main(argv=None) -> int:
     nat.add_argument("--shard", help="one slice of the boards, e.g. 0/4")
     nat.add_argument("--limit", type=int, default=0, help="read at most this many boards (testing)")
     nat.add_argument("--chunk", type=int, default=5000, help="postings per archive file")
+    nat.add_argument("--hours", type=float, default=4.75,
+                     help="stop reading new boards after this long (the job's limit is 5.5 hours)")
     nat.set_defaults(func=cmd_archive_national)
     sub.add_parser("snapshot-stats", help="save today's job counts by region, band, family ...").set_defaults(
         func=cmd_snapshot_stats)
