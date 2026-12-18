@@ -1462,3 +1462,19 @@ def test_cli_has_no_two_functions_or_commands_with_one_name():
     commands = Counter(re.findall(r'sub\.add_parser\("([\w-]+)"', src))
     assert [n for n, c in defs.items() if c > 1] == []
     assert [n for n, c in commands.items() if c > 1] == []
+
+
+def test_a_company_site_that_hangs_is_given_up_on():
+    import time as _t
+    from jobsmoat_collector import cli
+
+    class SlowSeeds:
+        @staticmethod
+        def find_for_seed(client, seed, skip, guess=True):
+            _t.sleep(5)
+            return [("greenhouse", "x", "website_link")]
+
+    start = _t.monotonic()
+    assert cli._find_with_timeout(SlowSeeds, None, {"name": "Slow", "website": "https://slow.example"}, set(),
+                                  True, 0.2) == ([], "error: timeout")
+    assert _t.monotonic() - start < 2

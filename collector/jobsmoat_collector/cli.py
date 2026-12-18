@@ -463,6 +463,34 @@ def cmd_discover_more(args, settings: Settings, cc=None) -> int:
     return 0
 
 
+SEED_TIMEOUT = 180  # seconds one company may take; a site that hangs longer is given up on
+
+
+def _find_with_timeout(seedmod, client, seed: dict, skip: set, guess: bool, timeout: float) -> tuple[list, str]:
+    """Look for one company's boards in a thread of its own, so a website that hangs (slow
+    DNS, a connection that never closes) costs at most `timeout` seconds, not the whole run."""
+    import threading
+
+    out: dict = {}
+
+    def work():
+        try:
+            out["found"] = seedmod.find_for_seed(client, seed, skip, guess=guess)
+        except Exception as exc:
+            out["error"] = type(exc).__name__
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        log.warning("%s: no answer within %d s; given up", seed.get("website") or seed["name"], timeout)
+        return [], "error: timeout"
+    if "error" in out:
+        return [], f"error: {out['error']}"
+    found = out.get("found") or []
+    return found, (f"found {len(found)}" if found else "none")
+
+
 def cmd_find_company_boards(args, settings: Settings, client=None, session=None) -> int:
     """Daily: load the SEC and Wikidata company lists, then look for job boards on the
     websites of companies not yet checked (and by name for public companies), until --hours
@@ -502,15 +530,13 @@ def cmd_find_company_boards(args, settings: Settings, client=None, session=None)
         todo = db.seeds_to_check(conn, args.limit, shard=shard)
         conn.commit()
     # the database pooler allows few sessions: connect only to store each company's result
-    for seed in todo:
+    for n, seed in enumerate(todo, 1):
         if time.monotonic() > deadline:
             log.info("Time is up; the rest waits for tomorrow")
             break
-        try:
-            found = seedmod.find_for_seed(client, seed, skip, guess=not args.no_guess)
-            result = f"found {len(found)}" if found else "none"
-        except Exception as exc:
-            found, result = [], f"error: {type(exc).__name__}"
+        if n % 500 == 0:
+            log.info("progress: %d companies checked, %s", n - 1, totals)
+        found, result = _find_with_timeout(seedmod, client, seed, skip, not args.no_guess, SEED_TIMEOUT)
         try:
             with db.connect(settings.database_url) as conn:
                 new = db.record_seed(conn, seed, found, result)
